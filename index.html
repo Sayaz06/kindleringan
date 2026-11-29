@@ -679,6 +679,7 @@
       <button id="btn-back-menu" class="btn-sm btn-menu">Menu</button>
       <button id="btn-flip" class="btn-sm">Flip</button>
       <button id="btn-tips" class="btn-sm">Tips</button>
+      <button id="btn-hide-kurung" class="btn-sm">Hide ( )</button>
       <button id="btn-taip-debug" class="btn-sm" style="display:none;">[ ? ]</button>
     </div>
     <div id="taip-debug-panel" style="display:none;background:#fff;border:2px solid #000;border-radius:4px;padding:8px;margin-top:4px;font-size:0.7rem;line-height:1.8;color:#000;"></div>
@@ -918,8 +919,22 @@
       document.getElementById('k-sahkan-ya').onclick = function() { ov.style.display = 'none'; if (cbYa) cbYa(); };
       document.getElementById('k-sahkan-batal').onclick = function() { ov.style.display = 'none'; };
     }
+    // HIDE KURUNGAN — buang perkataan dalam kurungan (termasuk tanda kurungan) pada teks kad
+    var hideKurungan = false;
+    var _mainTeksAsal = '';
+    function _buangKurungan(t) {
+      var s = String(t), p;
+      do { p = s; s = s.replace(/[ \t]*\([^()]*\)/g, ''); } while (s !== p);
+      s = s.replace(/[ \t]{2,}/g, ' ').replace(/[ \t]+\n/g, '\n').replace(/\n[ \t]+/g, '\n').replace(/\n{3,}/g, '\n\n');
+      s = s.replace(/^[ \t]+/, '');
+      return s.replace(/\s/g, '') === '' ? String(t) : s;
+    }
     function setText(id, t) {
       var el = document.getElementById(id);
+      if (id === 'main-text') {
+        _mainTeksAsal = t;
+        if (hideKurungan && t && cards && cards[cardIndex]) t = _buangKurungan(t);
+      }
       // Laci Reasoning / Presenting guna enjin Fakta → tukar label "FAKTA" kepada nama jenis
       if (el && t && faktaJenis !== 'fakta' && (id === 'play-status' || id === 'play-mode' || id === 'sf-status')) {
         t = String(t).replace(/FAKTA/g, (FAKTA_JENIS[faktaJenis] || FAKTA_JENIS.fakta).label);
@@ -1178,7 +1193,8 @@
       }
 
       // RECAP ON: selepas F2 → setiap baris 2 kad: depan di atas, kemudian sebaliknya
-      if (recapAktif && !srBebas && !hanyaFid && itemCards.length) {
+      // (SR Fakta pun ada recap — untuk baris SR itu sahaja; SR Bebas tidak terlibat)
+      if (recapAktif && !srBebas && itemCards.length) {
         out = out.concat(_kadRecap(itemCards, title, d.id, isSR));
       }
 
@@ -4687,6 +4703,20 @@
       isFlipped = false; showTips = !showTips; renderCard();
     };
 
+    // HIDE KURUNGAN — togol (hitam bila ON, macam Flip); ingat pilihan walaupun app ditutup
+    (function() {
+      var bk = document.getElementById('btn-hide-kurung');
+      if (!bk) return;
+      function lukisBk() { bk.className = hideKurungan ? 'btn-sm on' : 'btn-sm'; }
+      try { hideKurungan = localStorage.getItem('kl_hide_kurung') === '1'; } catch (e) {}
+      lukisBk();
+      bk.onclick = function() {
+        hideKurungan = !hideKurungan;
+        try { localStorage.setItem('kl_hide_kurung', hideKurungan ? '1' : '0'); } catch (e) {}
+        lukisBk();
+        if (_mainTeksAsal) setText('main-text', _mainTeksAsal);
+      };
+    })();
     document.getElementById('tips-close-btn').onclick = function() {
       showTips = false;
       document.getElementById('tips-close-btn').classList.remove('visible');
