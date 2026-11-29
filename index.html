@@ -942,7 +942,8 @@
       if (id === 'main-text') {
         if (cardIndex !== _kurungKadAkhir) { _kurungKadAkhir = cardIndex; tunjukKurungan = false; }
         var adaKurung = false;
-        if (t && cards && cards.length && cards[cardIndex]) {
+        // Kurungan disorok pada Laci Fakta sahaja. Laci Bahasa dan Laci MUET kekal seperti asal.
+        if (t && mode === 'fakta' && cards && cards.length && cards[cardIndex]) {
           var tanpaKurung = _buangKurungan(t);
           if (tanpaKurung !== String(t)) {
             adaKurung = true;
