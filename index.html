@@ -2538,6 +2538,9 @@
       }
       // F1 bahasa: tukar makna "depan/belakang" — maksud jadi default, perkataan jadi flip
       var isF1Bahasa = (mode === 'bahasa' && !c.isF0 && c.fasa === 1 && !c.isTamat);
+      // F2 fakta: muka BELAKANG jadi default, muka DEPAN jadi flip
+      var isF2Fakta = (mode === 'fakta' && c.fasa === 2 && !c.isTamat && !c.isF0 && !c.isGambar && !c.isRecap);
+      var tukarMuka = isF1Bahasa || isF2Fakta;
       var fasaLabel = '';
       if (c.isGambar) {
         fasaLabel = '';
@@ -2621,9 +2624,9 @@
         setCardImage('');
         document.getElementById('tips-close-btn').classList.add('visible');
       } else if (isFlipped) {
-        // F1 bahasa: flip → tunjuk perkataan (depan)
-        var flipText = isF1Bahasa ? (c.front || '(kosong)') : (c.back || '(Tiada terjemahan)');
-        var flipLabel = isF1Bahasa ? 'PERKATAAN' : 'MUKA BELAKANG';
+        // F1 bahasa / F2 fakta: flip → tunjuk muka depan
+        var flipText = tukarMuka ? (c.front || '(kosong)') : (c.back || '(Tiada terjemahan)');
+        var flipLabel = isF1Bahasa ? 'PERKATAAN' : (isF2Fakta ? 'MUKA DEPAN' : 'MUKA BELAKANG');
         setText('side-label', flipLabel);
         displayText = flipText;
         setText('main-text', displayText);
@@ -2633,9 +2636,9 @@
         if (c.imageUrl) setCardImage(c.imageUrl);
         else setCardImage('');
       } else {
-        // F1 bahasa: default → tunjuk maksud (belakang)
-        var defaultText = isF1Bahasa ? (c.back || '(Tiada maksud)') : (c.front || '(kosong)');
-        var defaultLabel = isF1Bahasa ? 'MAKSUD' : 'MUKA DEPAN';
+        // F1 bahasa / F2 fakta: default → tunjuk muka belakang
+        var defaultText = tukarMuka ? (c.back || (isF2Fakta ? '(Tiada bahagian belakang)' : '(Tiada maksud)')) : (c.front || '(kosong)');
+        var defaultLabel = isF1Bahasa ? 'MAKSUD' : (isF2Fakta ? 'MUKA BELAKANG' : 'MUKA DEPAN');
         setText('side-label', defaultLabel);
         displayText = defaultText;
         setText('main-text', displayText);
