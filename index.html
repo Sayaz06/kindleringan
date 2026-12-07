@@ -610,6 +610,15 @@
     </div>
     <button id="btn-sf-back" class="btn" style="margin-top:10px;">Balik ke Menu</button>
   </div>
+
+  <!-- PANDUAN LACI FAKTA (bab peta dari app phone): 1. sambung bab belum siap, 2. SR bab yang sudah sampai masa -->
+  <div id="screen-play-pokok" class="screen">
+    <div class="status-bar">PANDUAN LACI FAKTA</div>
+    <div id="pk-isi"></div>
+    <button id="btn-pk-terus" class="btn" style="display:none;margin-top:10px;"></button>
+    <button id="btn-pk-menu" class="btn" style="margin-top:6px;">Balik ke Menu</button>
+    <div id="pk-err" class="msg error"></div>
+  </div>
   
   <button id="tips-close-btn" title="Tutup Tips">×</button>
 
@@ -666,6 +675,8 @@
       <div class="meta" id="play-meta"></div>
     </div>
     <button id="btn-next" class="btn btn-primary">SETERUSNYA</button>
+    <!-- SR bab (Laci Fakta peta): muncul selepas jawapan dipapar -->
+    <button id="btn-pk-lupa" class="btn" style="display:none;margin-top:4px;">LUPA</button>
     <button id="btn-quran-undo" class="btn" style="display:none;margin-top:4px;">← UNDUR AYAT</button>
     <!-- Muncul pada kad "jenis kata belum ada perkataan" — teruskan dengan SR sahaja sementara menunggu -->
     <button id="btn-sr-sahaja" class="btn" style="display:none;margin-top:4px;">TERUSKAN SR</button>
@@ -4203,7 +4214,7 @@
       // SOALAN FAKTA ON → mod soalan (tiada SR, tiada fasa) · OFF → Laci Fakta biasa
       faktaJenis = 'fakta';
       if (sfOn()) { bukaSoalanFakta(); return; }
-      srBebas = false; startFakta();
+      srBebas = false; pkMasukLaciFakta(); // bab peta: panduan dahulu bila ada bab lain belum siap / SR bab sampai masa
     };
     // REASONING / PRESENTING — enjin Fakta yang sama (kad, SR, soalan), koleksi ikut jenis
     function bukaLaciJenis(j) {
@@ -4264,6 +4275,16 @@
             ds.sort(function(a, b) { return (a.title || '').localeCompare(b.title || '', undefined, { numeric: true }); });
             sfSenarai = [];
             for (var j = 0; j < ds.length; j++) {
+              // Bab peta: soalan dan jawapan disimpan pada fakta (bukan pada setiap baris)
+              if (ds[j].pokok) {
+                var sqP = pkTrim(ds[j].soalan);
+                if (sqP) {
+                  var isiP = pkIsi(ds[j]), bmP = [], q;
+                  for (q = 0; q < isiP.length; q++) bmP.push((q + 1) + '. ' + pkPecah(isiP[q].it.ayat).bm);
+                  sfSenarai.push({ soalan: sqP, jawapan: pkTrim(ds[j].jawapan), ayat: bmP.join('\n'), title: ds[j].title || 'Fakta', baris: 0, pokok: true });
+                }
+                continue;
+              }
               var items = ds[j].items || [];
               for (var k = 0; k < items.length; k++) {
                 var it = items[k] || {};
@@ -4301,14 +4322,14 @@
       }
       var s = sfSenarai[sfIdx];
       setText('sf-status', 'SOALAN FAKTA · ' + (sfIdx + 1) + ' / ' + n);
-      setText('sf-laci', s.title + ' · Baris ' + s.baris);
+      setText('sf-laci', s.pokok ? ('Fakta: ' + s.title) : (s.title + ' · Baris ' + s.baris));
       setText('sf-kira', 'Soalan ' + (sfIdx + 1) + ' daripada ' + n);
       setText('sf-soalan', s.soalan);
       setText('sf-jawapan', s.jawapan || '(Tiada jawapan)');
       var eq = s.ayat.indexOf('=');
       var depan = eq !== -1 ? s.ayat.slice(0, eq).trim() : s.ayat;
       var belakang = eq !== -1 ? s.ayat.slice(eq + 1).trim() : '';
-      setText('sf-fakta', depan + (belakang ? '\n' + formatKtoBaris(belakang) : ''));
+      setText('sf-fakta', s.pokok ? s.ayat : (depan + (belakang ? '\n' + formatKtoBaris(belakang) : '')));
       try { localStorage.setItem('sf_pos_' + sfTopikId, String(sfIdx)); } catch (e) {}
       window.scrollTo(0, 0);
     }
@@ -4538,6 +4559,597 @@
       if (!LJ[bahasaSumber]) return _lwlResetAsal.apply(this, arguments);
       isBusy = false; isLoading = false;
       startLaciWriting(bahasaSumber);
+    };
+
+    // ══════════ LACI FAKTA POKOK (Kindle Ringan, 7 Dis 2026) ══════════
+    // Bab (topik) bertanda modPokok dari app phone. Setiap fakta = satu laci (drawer.pokok), isi = baris "BM = BI = Kata kunci".
+    // Kindle hafal SATU fakta (topik.pokokFaktaId): setiap isi Gambar, F1 x5 (ayat BM), F2 x5 (terjemahan BI),
+    // rantai isi (RECAP ON), kad penuh, kemudian fakta seterusnya ikut susunan pokok.
+    // Kemajuan: drawer.hafal = { isiSiap: [fid], siapAt }. SR bab: fakta_bab_sr/{topikId} = ringkasan bab + jadual SR.
+    // SR bab mula semula dari Fasa 1 setiap kali bab lengkap semula (lengkapAt berubah).
+    // SR setiap baris Laci Fakta DIHENTIKAN (tiada daftar, tiada ulang). Data lama tidak dipadam.
+    var PK = { sr: null, srDoc: {}, namaBab: {} };
+    var PK_BULAN = ['Jan', 'Feb', 'Mac', 'Apr', 'Mei', 'Jun', 'Jul', 'Ogo', 'Sep', 'Okt', 'Nov', 'Dis'];
+    function pkTrim(s) { return String(s == null ? '' : s).replace(/^\s+|\s+$/g, ''); }
+    function pkEsc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+    function pkTarikh(ms) {
+      var d = new Date(ms), j = d.getHours(), m = d.getMinutes();
+      return d.getDate() + ' ' + PK_BULAN[d.getMonth()] + ', ' + (j < 10 ? '0' : '') + j + ':' + (m < 10 ? '0' : '') + m;
+    }
+    function pkRef(kol, id) { return db.collection('users').doc(currentUser.uid).collection(kol).doc(id); }
+    function pkPecah(ayat) {
+      var p = String(ayat || '').replace(/\s*\n\s*/g, ' ').split('=');
+      return { bm: pkTrim(p[0]), bi: pkTrim(p[1]), kk: pkTrim(p.slice(2).join('=')) };
+    }
+    function pkLaci(id) {
+      for (var i = 0; i < allDrawers.length; i++) if (allDrawers[i].id === id) return allDrawers[i];
+      return null;
+    }
+    function pkIsi(d) {
+      var out = [], it = (d && d.items) || [], i;
+      for (i = 0; i < it.length; i++) if (it[i] && pkTrim(it[i].ayat)) out.push({ it: it[i], idx: i });
+      return out;
+    }
+    function pkStatusSendiri(d) {
+      var isi = pkIsi(d), h = d.hafal || {}, siap = {}, n = 0, i;
+      if (!isi.length) return null;
+      for (i = 0; i < (h.isiSiap || []).length; i++) siap[String(h.isiSiap[i])] = 1;
+      for (i = 0; i < isi.length; i++) if (isi[i].it.fid != null && siap[String(isi[i].it.fid)]) n++;
+      if (h.siapAt && n === isi.length) return 'hijau';
+      if (n > 0 || h.siapAt) return 'kuning';
+      return 'merah';
+    }
+    // Bina pokok satu bab (sama seperti app phone): anak ikut induk, status setiap fakta, urutan hafal, kemajuan bab
+    function pkPokok(tid) {
+      var semua = [], ids = {}, anakAsal = {}, anak = {}, capai = {}, induk = {}, status = {}, urutan = [], i, k;
+      for (i = 0; i < allDrawers.length; i++) if (allDrawers[i].pokok && allDrawers[i].topicId === tid) { semua.push(allDrawers[i]); ids[allDrawers[i].id] = 1; }
+      function susun(a, b) {
+        var x = a.susunan != null ? a.susunan : (a.createdAt || 0), y = b.susunan != null ? b.susunan : (b.createdAt || 0);
+        return (x - y) || (a.id < b.id ? -1 : 1);
+      }
+      for (i = 0; i < semua.length; i++) {
+        k = (semua[i].parentId && semua[i].parentId !== semua[i].id && ids[semua[i].parentId]) ? semua[i].parentId : '_akar';
+        (anakAsal[k] = anakAsal[k] || []).push(semua[i]);
+      }
+      for (k in anakAsal) if (anakAsal.hasOwnProperty(k)) anakAsal[k].sort(susun);
+      function tambah(kk, d) { (anak[kk] = anak[kk] || []).push(d); induk[d.id] = kk; }
+      function jalan(kk) {
+        var a = anakAsal[kk] || [], j;
+        for (j = 0; j < a.length; j++) { if (capai[a[j].id]) continue; capai[a[j].id] = 1; tambah(kk, a[j]); jalan(a[j].id); }
+      }
+      jalan('_akar');
+      var sisa = semua.slice().sort(susun);
+      for (i = 0; i < sisa.length; i++) { if (capai[sisa[i].id]) continue; capai[sisa[i].id] = 1; tambah('_akar', sisa[i]); jalan(sisa[i].id); }
+      function kira(d) {
+        if (status.hasOwnProperty(d.id)) return status[d.id];
+        status[d.id] = 'kosong';
+        var s = pkStatusSendiri(d), a, st = [], j, semuaH = true, semuaM = true;
+        if (!s) {
+          a = anak[d.id] || [];
+          for (j = 0; j < a.length; j++) { var x = kira(a[j]); if (x !== 'kosong') st.push(x); }
+          for (j = 0; j < st.length; j++) { if (st[j] !== 'hijau') semuaH = false; if (st[j] !== 'merah') semuaM = false; }
+          s = !st.length ? 'kosong' : (semuaH ? 'hijau' : (semuaM ? 'merah' : 'kuning'));
+        }
+        status[d.id] = s;
+        return s;
+      }
+      for (i = 0; i < semua.length; i++) kira(semua[i]);
+      function dfs(kk) { var a = anak[kk] || [], j; for (j = 0; j < a.length; j++) { urutan.push(a[j]); dfs(a[j].id); } }
+      dfs('_akar');
+      var berisi = [], hijau = [], lengkapAt = 0;
+      for (i = 0; i < urutan.length; i++) if (pkIsi(urutan[i]).length) {
+        berisi.push(urutan[i]);
+        if (status[urutan[i].id] === 'hijau') hijau.push(urutan[i]);
+      }
+      var lengkap = berisi.length > 0 && hijau.length === berisi.length;
+      if (lengkap) for (i = 0; i < berisi.length; i++) lengkapAt = Math.max(lengkapAt, (berisi[i].hafal && berisi[i].hafal.siapAt) || 0);
+      return { semua: semua, anak: anak, induk: induk, status: status, urutan: urutan, berisi: berisi, hijau: hijau, lengkap: lengkap, lengkapAt: lengkapAt };
+    }
+    function pkAdaMula(P) {
+      for (var i = 0; i < P.berisi.length; i++) if (P.status[P.berisi[i].id] !== 'merah') return true;
+      return false;
+    }
+    // Fakta berisi pertama (ikut susunan pokok) di bawah d yang belum hijau
+    function pkCucuBerisi(P, d) {
+      var sub = [], i;
+      function kumpul(x) { var a = P.anak[x.id] || [], j; for (j = 0; j < a.length; j++) { sub.push(a[j]); kumpul(a[j]); } }
+      kumpul(d);
+      for (i = 0; i < sub.length; i++) if (pkIsi(sub[i]).length && P.status[sub[i].id] !== 'hijau') return sub[i];
+      for (i = 0; i < sub.length; i++) if (pkIsi(sub[i]).length) return sub[i];
+      return null;
+    }
+    // Fakta seterusnya selepas dariId yang belum hijau. Tiada lagi selepasnya → cari dari awal. Semua hijau → null.
+    function pkSeterusnya(P, dariId) {
+      var mula = -1, i;
+      for (i = 0; i < P.berisi.length; i++) if (P.berisi[i].id === dariId) { mula = i; break; }
+      for (i = mula + 1; i < P.berisi.length; i++) if (P.status[P.berisi[i].id] !== 'hijau') return P.berisi[i];
+      for (i = 0; i < P.berisi.length; i++) if (P.status[P.berisi[i].id] !== 'hijau') return P.berisi[i];
+      return null;
+    }
+    // Fakta yang perlu dihafal: pilihan phone (pokokFaktaId). Fakta hijau dihafal semula hanya bila phone
+    // tekan Mula menghafal SELEPAS fakta itu siap. Kalau tidak, ambil fakta pertama yang belum hijau.
+    function pkPilihSasaran(t, P) {
+      var d = null, i;
+      if (t.pokokFaktaId) for (i = 0; i < P.semua.length; i++) if (P.semua[i].id === t.pokokFaktaId) { d = P.semua[i]; break; }
+      if (d && !pkIsi(d).length) d = pkCucuBerisi(P, d);
+      if (d && P.status[d.id] === 'hijau' && (t.pokokMulaAt || 0) < ((d.hafal && d.hafal.siapAt) || 0)) d = null;
+      if (d) return d;
+      return pkSeterusnya(P, null);
+    }
+    function pkSetAktif(t, faktaId) {
+      t.pokokFaktaId = faktaId || null;
+      return pkRef('topics', t.id).update({ pokokFaktaId: faktaId || null }).catch(function() {});
+    }
+    // Ringkasan bab dalam fakta_bab_sr/{topikId} (untuk panduan Kindle) + mula semula SR bila bab lengkap semula
+    function pkSimpanRingkasan(tid, nama) {
+      var P = pkPokok(tid), now = Date.now();
+      return pkRef('fakta_bab_sr', tid).get().then(function(s) {
+        var lama = s.exists ? (s.data() || {}) : null, k;
+        var data = {
+          nama: nama || PK.namaBab[tid] || (lama && lama.nama) || '', berisi: P.berisi.length, hijau: P.hijau.length,
+          lengkap: P.lengkap, mula: pkAdaMula(P), dikemasAt: now
+        };
+        if (P.lengkap && (!lama || lama.lengkapAt !== P.lengkapAt)) {
+          data.lengkapAt = P.lengkapAt; data.fasaSemasa = 0; data.nextDueAt = P.lengkapAt + SR_INTERVALS[0];
+        }
+        var gabung = {};
+        if (lama) for (k in lama) if (lama.hasOwnProperty(k)) gabung[k] = lama[k];
+        for (k in data) if (data.hasOwnProperty(k)) gabung[k] = data[k];
+        PK.srDoc[tid] = gabung;
+        return pkRef('fakta_bab_sr', tid).set(data, { merge: true });
+      }).catch(function() {});
+    }
+    function pkTeksSR(tid) {
+      var s = PK.srDoc[tid];
+      if (!s || !s.nextDueAt) return '';
+      var f = (s.fasaSemasa || 0) + 1;
+      return s.nextDueAt <= Date.now() ? ('SR bab kali ke-' + f + ' sudah sampai masa.') : ('SR bab kali ke-' + f + ' pada ' + pkTarikh(s.nextDueAt) + '.');
+    }
+
+    // ── KAD SATU FAKTA ──
+    function pkSalin(o, tambah) { var c = {}, x; for (x in o) if (o.hasOwnProperty(x)) c[x] = o[x]; for (x in tambah) if (tambah.hasOwnProperty(x)) c[x] = tambah[x]; return c; }
+    function pkKad(d, P) {
+      var out = [], isi = pkIsi(d), M = isi.length, h = d.hafal || {}, siap = {}, i, r, k;
+      var hijauAsal = P.status[d.id] === 'hijau';
+      for (i = 0; i < (h.isiSiap || []).length; i++) siap[String(h.isiSiap[i])] = 1;
+      var semuaBm = [], kkIsi = [];
+      for (i = 0; i < M; i++) { var pi = pkPecah(isi[i].it.ayat); semuaBm.push((i + 1) + '. ' + pi.bm); kkIsi.push(pi.kk); }
+      var asas = { title: d.title || 'Fakta', drawerId: d.id, isF0: false, isTamat: false, isSR: false,
+        pkNama: d.title || 'Fakta', pkJum: M, pkSemuaBm: semuaBm, pkKkIsi: kkIsi, pkHijauAsal: hijauAsal, pkTid: d.topicId };
+      var teksG = 'Hafal gambar ini terlebih dahulu.\nTutup mata dan bayangkan imej tersebut.\nBuka mata semula, kemudian tekan SETERUSNYA.\nUlang langkah ini sebanyak 5 kali.';
+      for (k = 0; k < M; k++) {
+        var it = isi[k].it, p = pkPecah(it.ayat);
+        if (!hijauAsal && it.fid != null && siap[String(it.fid)]) continue; // isi ini sudah dihafal → sambung isi seterusnya
+        var kad = pkSalin(asas, { front: p.bm, back: p.bi, tips: p.kk, imageUrl: it.imageUrl || '', fid: it.fid || null, srcIdx: isi[k].idx, itemIndex: k, pkIsi: k + 1 });
+        if (kad.imageUrl) {
+          var img2 = it.imageUrl11 || '';
+          for (r = 0; r < 10; r++) {
+            var g2 = r >= 5;
+            out.push(pkSalin(kad, { fasa: -1, isGambar: true, isLastOfBaris: false, isEndF1: false, back: '', tips: '',
+              imageUrl: (g2 && img2) ? img2 : kad.imageUrl, gambarSlot: g2 ? 2 : 1,
+              front: (g2 && !img2) ? 'Gambar 1 digunakan sementara waktu.\nGambar 2 belum tersedia. Sila tambah melalui telefon anda.\nTekan SETERUSNYA untuk meneruskan.' : teksG }));
+          }
+        }
+        for (r = 0; r < 5; r++) out.push(pkSalin(kad, { fasa: 1, isLastOfBaris: false, isEndF1: r === 4 }));
+        // F2 kelima: isi ini ditanda siap (dulu: daftar SR baris)
+        for (r = 0; r < 5; r++) out.push(pkSalin(kad, { fasa: 2, isLastOfBaris: r === 4, isEndF1: false }));
+        // RECAP ON: rantai isi 1 hingga isi ini (isi terakhir diganti oleh kad penuh)
+        if (recapAktif && k >= 1 && k < M - 1) out.push(pkSalin(asas, { pkJenis: 'rantai', pkHingga: k + 1, front: '', back: '', tips: '', imageUrl: '', itemIndex: null }));
+      }
+      out.push(pkSalin(asas, { pkJenis: 'penuh', front: '', back: '', tips: '', imageUrl: '', itemIndex: null }));
+      out.push(pkSalin(asas, { pkJenis: 'siap', front: '', back: '', tips: '', imageUrl: '', itemIndex: null }));
+      return out;
+    }
+    function pkKadInfo(jenis, tid, nama, teks, tambah) {
+      return pkSalin({ pkJenis: jenis, pkTid: tid, pkNama: nama, pkTeks: teks, title: nama, drawerId: null, front: '', back: '', tips: '', imageUrl: '',
+        isF0: false, isTamat: false, isSR: false, itemIndex: null }, tambah || {});
+    }
+    function pkKadBabSiap(t) {
+      var s = PK.srDoc[t.id], tiba = !!(s && s.nextDueAt && s.nextDueAt <= Date.now());
+      return pkKadInfo('babsiap', t.id, t.name || '', 'Semua fakta dalam bab "' + (t.name || '') + '" siap dihafal.\n\n' + (pkTeksSR(t.id) || 'SR bab bermula 20 minit selepas fakta terakhir siap.') +
+        (tiba ? '\nTekan SETERUSNYA untuk mula SR bab.' : '\nTekan SETERUSNYA untuk buka Panduan Laci Fakta.'), { pkSRtiba: tiba });
+    }
+
+    // Ganti rebuildFaktaCards bila topik aktif ialah bab peta (modPokok)
+    function pkRebuild(cb) {
+      var t = activeTopic, uid = currentUser.uid;
+      faktaMesejKosong = '';
+      PK.namaBab[t.id] = t.name || '';
+      Promise.all([
+        db.collection('users').doc(uid).collection('drawer').where('topicId', '==', t.id).get(),
+        pkRef('fakta_bab_sr', t.id).get().catch(function() { return null; })
+      ]).then(function(res) {
+        allDrawers = allDrawers.filter(function(d) { return d.topicId !== t.id; });
+        res[0].forEach(function(doc) { var x = doc.data(); x.id = doc.id; allDrawers.push(x); });
+        if (res[1] && res[1].exists) PK.srDoc[t.id] = res[1].data();
+        srModeAktif = false; srLaciSemasa = null; PK.sr = null;
+        var P = pkPokok(t.id);
+        if (!P.berisi.length) {
+          cards = []; cardIndex = 0;
+          faktaMesejKosong = 'Bab "' + (t.name || '') + '" belum ada fakta yang berisi.\nTambah isi fakta di Peta Bab dalam app phone, kemudian buka semula.';
+          setText('play-mode', 'FAKTA'); setText('play-progress', ''); setText('play-meta', ''); setCardImage('');
+          cb && cb(false);
+          return;
+        }
+        var sasaran = pkPilihSasaran(t, P);
+        pkSimpanRingkasan(t.id, t.name).then(function() {
+          if (!sasaran) cards = [pkKadBabSiap(t)];
+          else {
+            cards = pkKad(sasaran, P);
+            if (t.pokokFaktaId !== sasaran.id) pkSetAktif(t, sasaran.id);
+          }
+          cardIndex = 0;
+          cb && cb(true);
+        });
+      }).catch(function(e) {
+        setText('play-err', 'Gagal load bab: ' + ((e && e.message) || e));
+        cb && cb(false);
+      });
+      return true;
+    }
+    var _pkRebuildAsal = rebuildFaktaCards;
+    rebuildFaktaCards = function(cb) {
+      if (faktaJenis === 'fakta' && !srBebas && currentUser) {
+        var t = null, i;
+        for (i = 0; i < allTopics.length; i++) if (allTopics[i].isActive) { t = allTopics[i]; break; }
+        if (t && t.modPokok) { activeTopic = t; return pkRebuild(cb); }
+      }
+      return _pkRebuildAsal.apply(this, arguments);
+    };
+    // SR setiap baris Laci Fakta dihentikan: tiada ulang SR baris lama
+    var _pkSROverdueAsal = loadSROverdue;
+    loadSROverdue = function(colName) {
+      if (colName === 'fakta_sr_queue' && faktaJenis === 'fakta') return Promise.resolve([]);
+      return _pkSROverdueAsal.apply(this, arguments);
+    };
+    // ...dan tiada daftar SR baris baharu. Kad bab peta: F2 kelima tanda isi itu siap.
+    var _pkDaftarAsal = daftarSRBaru;
+    daftarSRBaru = function(drawerId, modeName, itemIndex, barisText, fid) {
+      if (modeName === 'fakta' && faktaJenis === 'fakta') {
+        var c = cards[cardIndex];
+        if (c && c.pkNama && fid != null) return pkTandaIsi(drawerId, fid);
+        return Promise.resolve();
+      }
+      return _pkDaftarAsal.apply(this, arguments);
+    };
+    function pkTandaIsi(drawerId, fid) {
+      var d = pkLaci(drawerId);
+      if (d) {
+        d.hafal = d.hafal || {};
+        var a = (d.hafal.isiSiap || []).slice();
+        if (a.indexOf(fid) < 0) a.push(fid);
+        d.hafal.isiSiap = a;
+      }
+      return pkRef('drawer', drawerId).update({ 'hafal.isiSiap': firebase.firestore.FieldValue.arrayUnion(fid) })
+        .catch(function(e) { setText('play-err', 'Gagal simpan kemajuan: ' + ((e && e.message) || e)); });
+    }
+    // Kad penuh selesai → fakta hijau. Hafal semula fakta yang sudah hijau tidak mengubah masa siap (SR bab tidak bermula semula).
+    function pkTandaSiap(c) {
+      var d = pkLaci(c.drawerId), t = activeTopic;
+      if (!d || !t) return Promise.resolve();
+      var isi = pkIsi(d), fids = [], i, h = d.hafal || {};
+      for (i = 0; i < isi.length; i++) if (isi[i].it.fid != null) fids.push(isi[i].it.fid);
+      var siapAt = (c.pkHijauAsal && h.siapAt) ? h.siapAt : Date.now();
+      d.hafal = { isiSiap: fids, siapAt: siapAt };
+      var P = pkPokok(t.id), nx = pkSeterusnya(P, d.id), kadSiap = cards[cardIndex + 1];
+      pkSetAktif(t, nx ? nx.id : null);
+      return pkRef('drawer', d.id).update({ 'hafal.isiSiap': fids, 'hafal.siapAt': siapAt }).then(function() {
+        return pkSimpanRingkasan(t.id, t.name);
+      }).then(function() {
+        if (!kadSiap) return;
+        kadSiap.pkSeterusnyaId = nx ? nx.id : null;
+        if (nx) kadSiap.pkTeks = 'Fakta "' + c.pkNama + '" siap dihafal.\n\nFakta seterusnya: ' + (nx.title || 'Fakta') + '.\nTekan SETERUSNYA untuk mula.';
+        else {
+          kadSiap.pkTeks = 'Fakta "' + c.pkNama + '" siap dihafal.\nSemua fakta dalam bab "' + (t.name || '') + '" siap dihafal.\n\n' + pkTeksSR(t.id) + '\nTekan SETERUSNYA untuk buka Panduan Laci Fakta.';
+          kadSiap.pkBabSiap = true;
+        }
+      });
+    }
+
+    // ── LUKIS KAD KHAS (rantai, kad penuh, SR bab, siap, info) ──
+    function pkLukisKhas(c) {
+      var mainEl = document.getElementById('main-text'), bf = document.getElementById('btn-flip'), bn = document.getElementById('btn-next');
+      var bt = document.getElementById('btn-tips'), bl = document.getElementById('btn-pk-lupa'), tcb = document.getElementById('tips-close-btn');
+      var tb = document.getElementById('taip-ayat-box'), cbx = document.getElementById('counter-box');
+      if (tb) tb.style.display = 'none';
+      if (cbx) cbx.classList.remove('last-perkataan');
+      setCardImage('');
+      if (bn) { bn.disabled = false; bn.textContent = 'SETERUSNYA'; bn.style.borderColor = ''; bn.style.background = ''; bn.style.color = ''; }
+      var teks = '', meta = '', sisi = '', mod = '', prog = '', i;
+      var kad = c.pkJenis === 'rantai' || c.pkJenis === 'penuh' || c.pkJenis === 'sr';
+      if (bt) bt.className = (kad && showTips) ? 'btn-sm on' : 'btn-sm';
+      if (tcb) { if (kad && showTips) tcb.classList.add('visible'); else tcb.classList.remove('visible'); }
+      if (kad) {
+        var n = c.pkJenis === 'rantai' ? c.pkHingga : c.pkJum, kk = [];
+        for (i = 0; i < n; i++) if (c.pkKkIsi[i]) kk.push((i + 1) + '. ' + c.pkKkIsi[i]);
+        mod = (c.pkJenis === 'rantai' ? 'RANTAI ISI, ' : (c.pkJenis === 'sr' ? 'SR BAB, ' : 'KAD PENUH, ')) + c.pkNama;
+        prog = c.pkJenis === 'sr' ? ('Fakta ' + c.pkNo + ' daripada ' + c.pkJumFakta) : (n === 1 ? 'Isi 1' : ('Isi 1 hingga ' + n));
+        if (showTips) {
+          sisi = 'KATA KUNCI';
+          teks = kk.length ? kk.join('\n') : '(Tiada kata kunci)';
+        } else {
+          sisi = isFlipped ? (n === 1 ? 'ISI FAKTA' : 'SEMUA ISI') : 'NAMA FAKTA';
+          teks = c.pkNama + '\n\n' + (n === 1 ? 'Sebut isi fakta ini.' : ('Sebut isi 1 hingga ' + n + '.')) + '\n\n' + (isFlipped ? c.pkSemuaBm.slice(0, n).join('\n') : 'Jawapan disorok.');
+          meta = isFlipped ? '' : 'Sebut dahulu, kemudian tekan UNHIDE atau SETERUSNYA.';
+        }
+        if (bf) { bf.textContent = isFlipped ? 'Hide' : 'Unhide'; bf.className = isFlipped ? 'btn-sm on' : 'btn-sm'; }
+        if (c.pkJenis === 'sr' && isFlipped && !showTips) {
+          if (bn) bn.textContent = 'INGAT';
+          if (bl) bl.style.display = '';
+          meta = 'Tekan INGAT kalau semua isi betul. Tekan LUPA kalau ada isi yang lupa.';
+        }
+      } else {
+        if (bf) { bf.textContent = 'Flip'; bf.className = 'btn-sm'; }
+        if (c.pkJenis === 'srtamat') pkSimpanSR(c);
+        mod = c.pkJenis === 'siap' ? ('SIAP, ' + c.pkNama) : (c.pkJenis === 'srtamat' ? 'SR BAB SELESAI' : (c.pkJenis === 'babsiap' ? 'BAB SIAP' : 'LACI FAKTA'));
+        sisi = '';
+        teks = c.pkTeks || 'Menyimpan...';
+      }
+      setText('play-mode', mod);
+      setText('side-label', sisi);
+      setText('main-text', teks);
+      if (mainEl) mainEl.className = kad ? (teks.length > 80 ? 'big-text long-text' : 'big-text') : 'big-text tips-mode';
+      setText('play-progress', prog);
+      setText('play-meta', meta);
+    }
+    // Label kad F1 / F2 bab peta
+    function pkLabelFakta(c) {
+      var cbx = document.getElementById('counter-box');
+      if (cbx) cbx.classList.remove('last-perkataan');
+      setText('play-mode', (c.fasa === 1 ? 'F1, ' : 'F2, ') + c.pkNama + ', isi ' + c.pkIsi + ' daripada ' + c.pkJum);
+      if (showTips) {
+        setText('side-label', 'KATA KUNCI');
+        if (!c.tips) setText('main-text', '(Tiada kata kunci untuk isi ini)');
+        return;
+      }
+      var paparBm = (c.fasa === 1) !== !!isFlipped; // F1 mula ayat BM, F2 mula terjemahan BI
+      if (paparBm) setText('side-label', 'AYAT BAHASA MELAYU');
+      else if (c.back) setText('side-label', 'TERJEMAHAN BAHASA INGGERIS');
+      else if (c.fasa === 2) {
+        setText('side-label', 'NAMA FAKTA DAN NOMBOR ISI');
+        setText('main-text', c.pkNama + '\nIsi ' + c.pkIsi + ' daripada ' + c.pkJum);
+      } else setText('side-label', 'TERJEMAHAN BAHASA INGGERIS');
+    }
+    var _pkRenderAsal = renderCard;
+    renderCard = function() {
+      var c = (cards && cardIndex < cards.length) ? cards[cardIndex] : null, r;
+      var bl = document.getElementById('btn-pk-lupa'), bt = document.getElementById('btn-tips');
+      if (bl) bl.style.display = 'none';
+      if (bt) bt.textContent = (c && c.pkNama && mode === 'fakta') ? 'Keyword' : 'Tips';
+      if (c && c.pkJenis && mode === 'fakta') { pkLukisKhas(c); return; }
+      r = _pkRenderAsal.apply(this, arguments);
+      c = (cards && cardIndex < cards.length) ? cards[cardIndex] : null;
+      if (c && c.pkNama && mode === 'fakta' && !c.isGambar && !c.pkJenis && (c.fasa === 1 || c.fasa === 2)) pkLabelFakta(c);
+      return r;
+    };
+    function pkMaju() {
+      isFlipped = false; showTips = false;
+      cardIndex++;
+      if (cardIndex < cards.length) syncIndex(cardIndex);
+      renderCard();
+    }
+    var _pkNextAsal = nextCard;
+    nextCard = function() {
+      var c = (cards && cardIndex < cards.length) ? cards[cardIndex] : null;
+      if (!c || !c.pkJenis || mode !== 'fakta' || window._qjqHandler || window._jqMotivasiHandler || _champOverlayOpen) return _pkNextAsal.apply(this, arguments);
+      if (isBusy || isLoading) return;
+      var kad = c.pkJenis === 'rantai' || c.pkJenis === 'penuh' || c.pkJenis === 'sr';
+      if (kad && (!isFlipped || showTips)) { showTips = false; isFlipped = true; renderCard(); return; } // tunjuk jawapan dahulu
+      if (c.pkJenis === 'rantai') { pkMaju(); return; }
+      if (c.pkJenis === 'penuh') {
+        isBusy = true;
+        setText('play-err', 'Menyimpan...');
+        pkTandaSiap(c).then(function() { isBusy = false; setText('play-err', ''); pkMaju(); },
+          function(e) { isBusy = false; setText('play-err', 'Gagal simpan: ' + ((e && e.message) || e)); });
+        return;
+      }
+      if (c.pkJenis === 'sr') { pkJawabSR(true); return; }
+      if (c.pkJenis === 'siap') { pkKeSeterusnya(c); return; }
+      if (c.pkJenis === 'babsiap') { if (c.pkSRtiba) pkMulaSR(c.pkTid, c.pkNama); else pkBukaPanduan(true); return; }
+      if (c.pkJenis === 'srtamat') { pkSelepasSR(c); return; }
+      pkBukaPanduan(true);
+    };
+    function pkKeSeterusnya(c) {
+      if (!c.pkTeks) return; // masih menyimpan
+      if (!c.pkSeterusnyaId) { pkBukaPanduan(true); return; }
+      function teruskan() {
+        isBusy = true;
+        setText('main-text', 'Memuatkan fakta seterusnya...');
+        rebuildFaktaCards(function(ok) {
+          isBusy = false;
+          isFlipped = false; showTips = false;
+          setText('play-status', 'LACI FAKTA, ' + ((activeTopic && activeTopic.name) || ''));
+          renderCard();
+        });
+      }
+      if (jqAktif && jqMotivasiList.length) tunjukMotivasiJQ(teruskan);
+      else teruskan();
+    }
+
+    // ── SR BAB: kad penuh setiap fakta berisi, INGAT atau LUPA ──
+    function pkMulaSR(tid, nama) {
+      if (!currentUser || !tid) return;
+      mode = 'fakta'; faktaJenis = 'fakta'; srBebas = false; srModeAktif = false; srLaciSemasa = null; bahasaSumber = 'bahasa';
+      isFlipped = false; showTips = false; isBusy = true; isLoading = false;
+      PK.namaBab[tid] = nama || PK.namaBab[tid] || '';
+      showScreen('screen-play');
+      setText('play-status', 'SR BAB, ' + PK.namaBab[tid]);
+      setText('play-err', ''); setText('play-mode', ''); setText('side-label', ''); setText('play-progress', ''); setText('play-meta', '');
+      setText('main-text', 'Memuatkan bab...');
+      setCardImage('');
+      cards = []; cardIndex = 0;
+      Promise.all([
+        db.collection('users').doc(currentUser.uid).collection('drawer').where('topicId', '==', tid).get(),
+        pkRef('fakta_bab_sr', tid).get().catch(function() { return null; })
+      ]).then(function(res) {
+        allDrawers = allDrawers.filter(function(d) { return d.topicId !== tid; });
+        res[0].forEach(function(doc) { var x = doc.data(); x.id = doc.id; allDrawers.push(x); });
+        if (res[1] && res[1].exists) PK.srDoc[tid] = res[1].data();
+        var P = pkPokok(tid), i;
+        return pkSimpanRingkasan(tid, PK.namaBab[tid]).then(function() {
+          isBusy = false;
+          if (!P.lengkap) {
+            cards = [pkKadInfo('info', tid, PK.namaBab[tid], 'Bab "' + PK.namaBab[tid] + '" belum lengkap. Ada ' + (P.berisi.length - P.hijau.length) +
+              ' fakta yang belum dihafal, iaitu fakta baharu atau fakta yang lupa.\n\nSambung hafal bab ini dahulu. SR bab akan bermula semula dari Fasa 1 bila semua fakta siap.\nTekan SETERUSNYA untuk buka Panduan Laci Fakta.')];
+            cardIndex = 0; renderCard();
+            return;
+          }
+          var s = PK.srDoc[tid] || {};
+          PK.sr = { tid: tid, nama: PK.namaBab[tid], ingat: 0, lupa: [], fasa: s.fasaSemasa || 0, disimpan: false };
+          cards = [];
+          for (i = 0; i < P.berisi.length; i++) {
+            var d = P.berisi[i], isi = pkIsi(d), bm = [], kk = [], j;
+            for (j = 0; j < isi.length; j++) { var p = pkPecah(isi[j].it.ayat); bm.push((j + 1) + '. ' + p.bm); kk.push(p.kk); }
+            cards.push({ pkJenis: 'sr', pkTid: tid, pkNama: d.title || 'Fakta', pkJum: isi.length, pkSemuaBm: bm, pkKkIsi: kk, pkNo: i + 1, pkJumFakta: P.berisi.length,
+              title: d.title || 'Fakta', drawerId: d.id, front: '', back: '', tips: '', imageUrl: '', isF0: false, isTamat: false, isSR: true, itemIndex: null });
+          }
+          cards.push(pkKadInfo('srtamat', tid, PK.namaBab[tid], ''));
+          cardIndex = 0;
+          setText('play-status', 'SR BAB, ' + PK.namaBab[tid] + ', kali ke-' + (PK.sr.fasa + 1));
+          renderCard();
+        });
+      }).catch(function(e) {
+        isBusy = false;
+        setText('play-err', 'Gagal muat SR bab: ' + ((e && e.message) || e));
+      });
+    }
+    function pkJawabSR(ingat) {
+      var c = cards[cardIndex];
+      if (!c || c.pkJenis !== 'sr' || !PK.sr || isBusy) return;
+      if (ingat) PK.sr.ingat++;
+      else {
+        PK.sr.lupa.push({ id: c.drawerId, nama: c.pkNama });
+        var d = pkLaci(c.drawerId);
+        if (d) d.hafal = { isiSiap: [], siapAt: null };
+        pkRef('drawer', c.drawerId).update({ 'hafal.isiSiap': [], 'hafal.siapAt': null })
+          .catch(function(e) { setText('play-err', 'Gagal simpan: ' + ((e && e.message) || e)); });
+      }
+      pkMaju();
+    }
+    // Simpan keputusan SR bab sekali sahaja bila kad keputusan dipapar
+    function pkSimpanSR(c) {
+      var s = PK.sr, now = Date.now(), L, i;
+      if (!s || s.disimpan) return;
+      s.disimpan = true;
+      var ref = pkRef('fakta_bab_sr', s.tid);
+      if (!s.lupa.length) {
+        c.pkTeks = 'SR bab "' + s.nama + '" kali ke-' + (s.fasa + 1) + ' selesai.\nSemua ' + s.ingat + ' fakta diingat.\n\nSR bab seterusnya pada ' + pkTarikh(now + getSRInterval(s.fasa + 1)) + '.\nTekan SETERUSNYA untuk buka Panduan Laci Fakta.';
+      } else {
+        L = [];
+        for (i = 0; i < s.lupa.length; i++) L.push((i + 1) + '. ' + s.lupa[i].nama);
+        c.pkTeks = 'SR bab "' + s.nama + '" selesai.\nDiingat: ' + s.ingat + ' fakta. Lupa: ' + s.lupa.length + ' fakta.\n\nFakta yang lupa jadi merah:\n' + L.join('\n') +
+          '\n\nHafal semula fakta itu dahulu. SR bab akan bermula semula dari Fasa 1 bila semua fakta siap.\nTekan SETERUSNYA untuk mula hafal semula.';
+      }
+      ref.get().then(function(snap) {
+        var d = snap.exists ? (snap.data() || {}) : {}, fasa = d.fasaSemasa || 0, sej = (d.sejarahFasa || []).slice();
+        sej.push({ fasa: fasa, selesaiAt: now, ingat: s.ingat, lupa: s.lupa.length, labelFasa: getLabelFasaSR(fasa) });
+        var upd = { sejarahFasa: sej, dikemasAt: now };
+        if (!s.lupa.length) { upd.fasaSemasa = fasa + 1; upd.nextDueAt = now + getSRInterval(fasa + 1); }
+        return ref.set(upd, { merge: true }).then(function() { return pkSimpanRingkasan(s.tid, s.nama); });
+      }).catch(function(e) { setText('play-err', 'Gagal simpan SR bab: ' + ((e && e.message) || e)); });
+    }
+    function pkSelepasSR(c) {
+      var s = PK.sr;
+      PK.sr = null;
+      if (s && s.lupa.length) { pkAktifkanBab(s.tid, s.lupa[0].id, true); return; }
+      pkBukaPanduan(true);
+    }
+    // Jadikan bab ini topik aktif (sama seperti tick di phone), kemudian buka Laci Fakta
+    function pkAktifkanBab(tid, faktaId, mulaSemula) {
+      if (!currentUser) return;
+      var reset = { lastIndex: 0, lastDrawerId: null, lastItemIndex: null, phoneFaktaPos: null, kindleFid: null };
+      var col = db.collection('users').doc(currentUser.uid).collection('topics');
+      setText('play-err', '');
+      col.where('isActive', '==', true).get().then(function(snap) {
+        var batch = db.batch(), now = Date.now(), k, upd = { isActive: true, aktifAt: now, modPokok: true };
+        snap.forEach(function(doc) {
+          if (doc.id === tid) return;
+          var u = { isActive: false };
+          for (k in reset) if (reset.hasOwnProperty(k)) u[k] = reset[k];
+          batch.update(doc.ref, u);
+        });
+        for (k in reset) if (reset.hasOwnProperty(k)) upd[k] = reset[k];
+        if (faktaId) { upd.pokokFaktaId = faktaId; upd.pokokMulaAt = now; }
+        batch.update(col.doc(tid), upd);
+        return batch.commit();
+      }).then(function() {
+        isLoading = false; isBusy = false;
+        startFakta();
+      }).catch(function(e) {
+        isBusy = false;
+        setText('pk-err', 'Gagal tukar bab: ' + ((e && e.message) || e));
+        setText('play-err', 'Gagal tukar bab: ' + ((e && e.message) || e));
+      });
+    }
+
+    // ── PANDUAN LACI FAKTA: 1. sambung bab belum siap, 2. SR bab yang sudah sampai masa ──
+    // Dibaca dari ringkasan fakta_bab_sr sahaja (ringan). Dipapar bila ada perkara selain bab aktif.
+    function pkMasukLaciFakta() { pkBukaPanduan(false); }
+    function pkBukaPanduan(sentiasa) {
+      if (!currentUser) { startFakta(); return; }
+      isBusy = false; isLoading = false;
+      bahasaSumber = 'bahasa'; // supaya topik aktif Laci Fakta dibaca semula (bukan laci Writing)
+      loadCollections(function() {
+        db.collection('users').doc(currentUser.uid).collection('fakta_bab_sr').get().then(function(snap) {
+          var semua = [], now = Date.now(), belum = [], tiba = [], akan = null, aktif = activeTopic, lain = 0, i;
+          snap.forEach(function(doc) { var x = doc.data() || {}; x.id = doc.id; semua.push(x); PK.namaBab[x.id] = x.nama || PK.namaBab[x.id] || ''; });
+          for (i = 0; i < semua.length; i++) {
+            var x = semua[i];
+            if (!x.berisi) continue;
+            if (!x.lengkap) { if (x.mula || (aktif && aktif.id === x.id)) belum.push(x); continue; }
+            if (x.nextDueAt && x.nextDueAt <= now) tiba.push(x);
+            else if (x.nextDueAt && (!akan || x.nextDueAt < akan.nextDueAt)) akan = x;
+          }
+          tiba.sort(function(a, b) { return a.nextDueAt - b.nextDueAt; });
+          for (i = 0; i < belum.length; i++) if (!aktif || belum[i].id !== aktif.id) lain++;
+          if (!sentiasa && !tiba.length && !lain) { startFakta(); return; }
+          pkLukisPanduan(belum, tiba, akan, aktif);
+          showScreen('screen-play-pokok');
+          try { window.scrollTo(0, 0); } catch (e) {}
+        }).catch(function() { if (!sentiasa) startFakta(); else showScreen('screen-menu'); });
+      });
+    }
+    function pkLukisPanduan(belum, tiba, akan, aktif) {
+      var h = '', i, kotak = 'border:2px solid #000;border-radius:6px;padding:8px;margin:6px 0;';
+      h += '<div style="font-size:0.78rem;margin:6px 0 8px;">Ini peringatan sahaja. Awak boleh pilih bab mana-mana.</div>';
+      h += '<div class="sf-label">LANGKAH 1: SAMBUNG BAB YANG BELUM SIAP</div>';
+      if (!belum.length) h += '<div style="font-size:0.82rem;margin-bottom:6px;">Tiada bab yang sedang dihafal.</div>';
+      for (i = 0; i < belum.length; i++) {
+        h += '<div style="' + kotak + '"><div style="font-weight:bold;">' + pkEsc(belum[i].nama || '(tiada nama)') + (aktif && aktif.id === belum[i].id ? ' (bab aktif)' : '') + '</div>' +
+          '<div style="font-size:0.8rem;">' + (belum[i].hijau || 0) + ' daripada ' + belum[i].berisi + ' fakta siap dihafal.</div>' +
+          '<button type="button" class="btn" data-pk-sambung="' + pkEsc(belum[i].id) + '">SAMBUNG HAFAL</button></div>';
+      }
+      h += '<div class="sf-label">LANGKAH 2: ULANG KAJI BAB YANG SUDAH SAMPAI MASA SR</div>';
+      if (!tiba.length) h += '<div style="font-size:0.82rem;margin-bottom:6px;">Belum ada bab yang sampai masa SR.' + (akan ? ' SR seterusnya ialah bab ' + pkEsc(akan.nama || '') + ' pada ' + pkTarikh(akan.nextDueAt) + '.' : '') + '</div>';
+      for (i = 0; i < tiba.length; i++) {
+        h += '<div style="' + kotak + '"><div style="font-weight:bold;">' + pkEsc(tiba[i].nama || '(tiada nama)') + '</div>' +
+          '<div style="font-size:0.8rem;">SR bab kali ke-' + ((tiba[i].fasaSemasa || 0) + 1) + ' sudah sampai masa.</div>' +
+          '<button type="button" class="btn btn-primary" data-pk-sr="' + pkEsc(tiba[i].id) + '">MULA SR BAB</button></div>';
+      }
+      document.getElementById('pk-isi').innerHTML = h;
+      var bt = document.getElementById('btn-pk-terus');
+      if (bt) {
+        bt.style.display = aktif ? '' : 'none';
+        bt.textContent = aktif ? ('TERUSKAN TOPIK AKTIF: ' + (aktif.name || '')) : '';
+      }
+      setText('pk-err', '');
+    }
+    document.getElementById('pk-isi').onclick = function(e) {
+      var t = e.target, id;
+      while (t && t !== this && !(t.getAttribute && (t.getAttribute('data-pk-sambung') || t.getAttribute('data-pk-sr')))) t = t.parentNode;
+      if (!t || t === this) return;
+      if ((id = t.getAttribute('data-pk-sr'))) { pkMulaSR(id, PK.namaBab[id]); return; }
+      id = t.getAttribute('data-pk-sambung');
+      if (activeTopic && activeTopic.id === id) { startFakta(); return; }
+      setText('pk-err', 'Menukar bab aktif...');
+      pkAktifkanBab(id, null, false);
+    };
+    document.getElementById('btn-pk-terus').onclick = function() { startFakta(); };
+    document.getElementById('btn-pk-menu').onclick = function() { showScreen('screen-menu'); };
+    document.getElementById('btn-pk-lupa').onclick = function() {
+      var c = cards[cardIndex];
+      if (!c || c.pkJenis !== 'sr' || !isFlipped || showTips) return;
+      pkJawabSR(false);
     };
     // j = 'writing' (asal) / 'reasoning' / 'presenting'
     function startLaciWriting(j) {
