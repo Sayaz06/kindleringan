@@ -16761,11 +16761,13 @@
     var TS_MUET_TAJUK = { pawagam: ['ENGLISH MUET INPUT', 'TEST FOCUS STUDENT'], pentas: ['ENGLISH MUET OUTPUT', 'TEST KREATIVITI PERFORMANCE STUDENT'], reasoning: ['REASONING & PRESENTING', 'KARANGAN DARI APP PHONE'] };
     var TS_HALAMAN = TS_HAL_USAHA, tsMod = 'ts', tsHalSimpan = { ts: 0, muet: 0 };
     // ══ TAB LACI (17 Nov) — senarai butang macam MENU · tekan → laci terus dibuka (kunci Health First & kira minit sama macam MENU) ══
-    var LC_SENARAI = [['btn-go-bahasa', 'Laci Bahasa'], ['btn-go-sr-bebas', 'SR Bebas (Bahasa)'], ['btn-go-fakta', 'Laci Fakta'],
+    // 8 Dis: Laci Fakta paling atas, butang hitam (LC_HITAM)
+    var LC_SENARAI = [['btn-go-fakta', 'Laci Fakta'], ['btn-go-bahasa', 'Laci Bahasa'], ['btn-go-sr-bebas', 'SR Bebas (Bahasa)'],
       ['btn-go-laci-writing', 'Laci Writing'], ['btn-go-laci-speaking', 'Laci Speaking'], ['btn-go-laci-reading', 'Laci Reading'], ['btn-go-laci-pnkertas', 'Laci Listening'], ['btn-go-reasoning', 'Laci Reasoning'], ['btn-go-presenting', 'Laci Presenting']]; // 22 Nov: laci GABUNG ikut bidang
+    var LC_HITAM = { 'btn-go-fakta': 1 };
     function bukaLc() {
       var h = '', i;
-      for (i = 0; i < LC_SENARAI.length; i++) h += '<button type="button" class="btn" data-lc="' + LC_SENARAI[i][0] + '">' + LC_SENARAI[i][1] + '</button>';
+      for (i = 0; i < LC_SENARAI.length; i++) h += '<button type="button" class="btn' + (LC_HITAM[LC_SENARAI[i][0]] ? ' btn-primary' : '') + '" data-lc="' + LC_SENARAI[i][0] + '">' + LC_SENARAI[i][1] + '</button>';
       el('lc-senarai').innerHTML = h;
       showScreen('screen-lc');
       try { window.scrollTo(0, 0); } catch (e) {}
