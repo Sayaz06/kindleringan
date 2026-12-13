@@ -17775,6 +17775,8 @@
     function bukaSuplemen() { bukaNutrisi(); usahaTab('nutrisi', 'sup'); }
     var SUP_BTN = 'padding:4px 8px;margin:2px 2px;border:2px solid #000;border-radius:8px;background:#fff;color:#000;font-family:inherit;font-size:0.8rem;font-weight:bold;cursor:pointer;';
     var SUP_BTNA = SUP_BTN + 'background:#000;color:#fff;';
+    // 13 Dis: dos dalam giliran SUSUN SEMULA = TERLEPAS, atau sudah dialih tetapi belum dimakan (boleh ditunda lagi berkali-kali)
+    function supGiliran(x) { return x.st === 'TERLEPAS' || (x.alihDari != null && (x.st === 'SEKARANG' || x.st === 'AKAN')); }
     // Tab SUPLEMEN: jadual HARI INI (disusun app) + butang EDIT SENARAI SUPLEMEN
     function supLukis() {
       var tp = el('ub-tips-nutrisi');
@@ -17783,9 +17785,9 @@
       var h = '<div style="font-weight:bold;font-size:1.1rem;">SUPLEMEN (KETAT)</div>' +
         '<div style="font-size:0.8rem;border-left:4px solid #000;padding-left:6px;margin:4px 0 8px;">Masa disusun oleh APP pada slot AIR (makan dengan segelas air). Terlepas SATU dos (lepas ' + SUP_TENGGANG + ' min) → semua laci, ARKED, game, Pawagam, Pentas, Perpustakaan & Dewan Tulis DIKUNCI sampai dimakan.</div>';
       if (SUP.mesej) h += '<div style="border:2px solid #000;border-radius:6px;padding:4px 6px;margin:4px 0;font-weight:bold;">' + escKapal(SUP.mesej) + '</div>';
-      var sl = supSlotHari(), i, x, tn = coachHariData.hari.supTunda || 0, jarakDi = -1;
-      // 13 Dis: butang SUSUN SEMULA pada baris TERLEPAS pertama yang belum pernah disusun semula (satu kali sahaja setiap dos)
-      for (i = 0; i < sl.length; i++) if (sl[i].st === 'TERLEPAS' && sl[i].alihDari == null) { jarakDi = i; break; }
+      var sl = supSlotHari(), i, x, tn = coachHariData.hari.supTunda || 0, jarakDi = -1, jarakLepas = false;
+      // 13 Dis: butang SUSUN SEMULA pada baris pertama dalam giliran. Boleh ditekan berkali-kali: tiada lagi yang terlepas → TUNDA LAGI
+      for (i = 0; i < sl.length; i++) if (supGiliran(sl[i])) { if (jarakDi < 0) jarakDi = i; if (sl[i].st === 'TERLEPAS') jarakLepas = true; }
       h += '<div style="font-weight:bold;margin-top:6px;border-bottom:2px solid #000;">HARI INI</div>';
       if (tn) h += '<div style="font-size:0.85rem;border:2px dashed #000;border-radius:6px;padding:3px 6px;margin:4px 0;">Semua suplemen hari ini <b>dilonjak +' + tn + ' min</b> (belum makan pagi).</div>';
       if (!supSlotAir().length) h += '<div style="font-size:0.85rem;margin:4px 0;">Isi LAPORAN PAGI dulu — app susun masa suplemen ikut waktu bangun.</div>';
@@ -17797,7 +17799,7 @@
           '<div style="flex:1;"><b>' + escKapal(x.nama) + '</b><br><span style="font-size:0.8rem;">' + (x.st === 'HABIS' ? '' : coachTeksMasa(x.min) + ' · ') +
           (x.st === 'TERLEPAS' || x.st === 'HABIS' ? '<b style="background:#000;color:#fff;padding:0 4px;">' + lbl + '</b>' : '<b>' + lbl + '</b>') + '</span>' +
           (x.alihDari != null ? '<br><span style="font-size:0.75rem;">dialih dari ' + coachTeksMasa(x.alihDari) + '</span>' : '') +
-          (i === jarakDi ? '<br><button type="button" data-sp="jarak" style="' + SUP_BTN + 'margin-top:4px;">SUSUN SEMULA · SELANG 5 MIN</button>' : '') + '</div>' +
+          (i === jarakDi ? '<br><button type="button" data-sp="jarak" style="' + SUP_BTN + 'margin-top:4px;">' + (jarakLepas ? 'SUSUN SEMULA' : 'TUNDA LAGI') + ' · SELANG 5 MIN</button>' : '') + '</div>' +
           (x.st === 'SEKARANG' || x.st === 'TERLEPAS' || x.st === 'AKAN' ? '<button type="button" data-sp="makan" data-n="' + i + '" data-v="' + x.kunci + '" style="' + (x.st === 'AKAN' ? SUP_BTN : SUP_BTNA) + '">SUDAH MAKAN</button>' : '') +
           (x.st === 'SEKARANG' || x.st === 'TERLEPAS' ? '<button type="button" data-sp="takdapat" data-n="' + i + '" data-v="' + x.kunci + '|' + x.min + '" style="' + SUP_BTN + '">TAK DAPAT</button>' : '') +
           (i === 0 && x.alihDari == null && (x.st === 'SEKARANG' || x.st === 'TERLEPAS' || x.st === 'AKAN') ? '<br><button type="button" data-sp="tunda" style="' + SUP_BTN + 'margin-top:4px;">TUNDA · BELUM MAKAN PAGI</button>' : '') + // 24 Nov: dos PERTAMA sahaja
@@ -17812,16 +17814,18 @@
       if (!t || t === tp) return;
       var a = t.getAttribute('data-sp'), v = t.getAttribute('data-v'), o;
       if (a === 'edit') { bukaSupEdit(); return; }
-      // 13 Dis: SUSUN SEMULA · SELANG 5 MIN → semua dos TERLEPAS (belum pernah dialih) dapat masa baharu: 5, 10, 15 min dari sekarang...
-      //   supaya tidak telan semua sekali gus. Masa yang terlalu dekat (kurang 5 min) dengan dos lain yang belum dimakan dilangkau.
-      //   Setiap dos dapat tenggang 30 min baharu. Dos yang sudah dialih tidak boleh dialih kali kedua.
+      // 13 Dis: SUSUN SEMULA · SELANG 5 MIN → semua dos dalam giliran (terlepas, atau sudah dialih tetapi belum dimakan) dapat masa baharu:
+      //   5, 10, 15 min dari sekarang... supaya tidak telan semua sekali gus. Masa yang terlalu dekat (kurang 5 min) dengan dos lain
+      //   yang belum dimakan dilangkau. Setiap dos dapat tenggang 30 min baharu. Boleh ditekan berkali-kali untuk tunda lagi.
       if (a === 'jarak') {
-        var slJ = supSlotHari(), lepasJ = [], sibukJ = [], alihJ = (coachHariData.hari.supAlih || []).slice(), teksJ = [], qj, tj;
+        var slJ = supSlotHari(), lepasJ = [], sibukJ = [], alihJ, buangJ = {}, teksJ = [], qj, tj;
         for (qj = 0; qj < slJ.length; qj++) {
-          if (slJ[qj].st === 'TERLEPAS' && slJ[qj].alihDari == null) lepasJ.push(slJ[qj]);
+          if (supGiliran(slJ[qj])) { lepasJ.push(slJ[qj]); buangJ[slJ[qj].kAlih] = 1; }
           else if (slJ[qj].st === 'SEKARANG' || slJ[qj].st === 'AKAN') sibukJ.push(slJ[qj].min);
         }
         if (!lepasJ.length) return;
+        // masa lama dos yang ditunda lagi diganti (bukan ditambah)
+        alihJ = (coachHariData.hari.supAlih || []).filter(function(s) { var p = String(s).split('|'); return !buangJ[p[0] + '|' + p[1]]; });
         var dekatJ = function(m) { for (var z = 0; z < sibukJ.length; z++) if (Math.abs(sibukJ[z] - m) < 5) return true; return false; };
         tj = coachMinitKini() + 5;
         for (qj = 0; qj < lepasJ.length; qj++) {
