@@ -8223,13 +8223,15 @@
     sup_sekarang: [
       'Masa SUPLEMEN: ada {n} dos yang perlu dimakan sekarang.',
       'Masuk page SUPLEMEN untuk melihat senarainya. Makan, kemudian tekan SUDAH MAKAN.',
-      'Kalau terlepas, semua laci dan game akan dikunci sehingga awak makan.'
+      'Kalau terlepas, semua laci dan game akan dikunci sehingga awak makan.',
+      'Satu dos sahaja pada satu masa. Dos seterusnya menunggu 5 minit selepas dos ini dimakan.'
     ],
     // sup_terlepas MESTI bermula dengan perkataan SUPLEMEN TERLEPAS (app guna perkataan itu untuk tahu kunci suplemen sudah dibuka)
     sup_terlepas: [
       'SUPLEMEN TERLEPAS: {n} dos belum dimakan.',
       'Semua laci, ARKED, game dan bangunan LISTENING, SPEAKING, READING serta WRITING dikunci sehingga awak makan.',
-      'Masuk page SUPLEMEN, makan sekarang (lewat pun tak apa), kemudian tekan SUDAH MAKAN. Kunci terus dibuka.'
+      'Masuk page SUPLEMEN, makan sekarang (lewat pun tak apa), kemudian tekan SUDAH MAKAN. Kunci terus dibuka.',
+      'Makan dos ini sahaja dahulu. Kalau ada dos lain, ia menunggu giliran 5 minit selepas dos ini dimakan, jadi awak tidak perlu makan semuanya sekali gus.'
     ],
     btn_makan_suplemen: 'MAKAN SEKARANG · SUPLEMEN',
     btn_ke_suplemen: 'KE SUPLEMEN',
@@ -17583,6 +17585,9 @@
     // DIKUNCI sampai dimakan (lewat pun buka serta-merta). HABIS (out of stock) → tidak dikira & tidak disusun sampai ADA STOK.
     var SUP = { senarai: [], dimuat: false, buka: false, mesej: '', baruKali: 1, baruNama: '', sah: '' };
     var SUP_TENGGANG = 30;
+    // 21 Dis: SELANG AUTOMATIK. Satu dos sahaja pada satu masa. Dos seterusnya menunggu SUP_SELANG minit selepas dos terakhir dimakan,
+    //   walaupun dos itu sudah lewat. Setiap dos tetap dapat tenggang SUP_TENGGANG minit dari masa barunya sebelum mengunci.
+    var SUP_SELANG = 5;
     var SUP_SKRIN_KUNCI = /^screen-(play|soalan-fakta|game|gp-|mm|dr|bs|cx|gsr|mini|jw-|mx|kd|lc|pawagam|pentas|pustaka|tulis|pn-nota|hj|bp|ul-|gb-kapal|gbank|kilang|lwbb|lpf)/;
     function supMuat() {
       if (!currentUser) return Promise.resolve();
@@ -17657,26 +17662,52 @@
       }
       sus.sort(function(x, y) { return x.min - y.min; });
       var tdArr = (coachHariData.hari.supTakDapat || []);
+      // 21 Dis: SELANG AUTOMATIK. Masa sebenar dos = masa susunan, atau SUP_SELANG minit selepas dos terakhir dimakan (mana yang lebih lewat).
+      //   Dos pertama yang belum dimakan dan sudah sampai masa (SEKARANG / TERLEPAS) menahan dos di belakangnya. Dos itu MENUNGGU:
+      //   tidak dikira terlepas dan tidak mengunci. Jadi kunci hanya minta SATU dos pada satu masa. TUNGGU = masih dalam selang 5 minit.
+      //   min = masa sebenar, asal = masa susunan (TAK DAPAT dan TUNDA guna masa susunan).
+      var akhirMakan = supAkhirMakan(), bolehMula = akhirMakan === null ? -99999 : akhirMakan + SUP_SELANG, tahan = false;
       for (i = 0; i < sus.length; i++) {
         s = peta[sus[i].id]; k = supKunciNama(s.nama);
-        var m = sus[i].min, st, r = supRekMakan(s.nama), urut = ke[s.id] = (ke[s.id] || 0) + 1;
+        var m = sus[i].min, e = m, st, r = supRekMakan(s.nama), urut = ke[s.id] = (ke[s.id] || 0) + 1;
         var dah = urut <= r.at.length;
         var tdKey = k + '|' + m;
         var tdSkip = false;
         for (var ti = 0; ti < tdArr.length; ti++) { if (tdArr[ti] === tdKey) { tdSkip = true; break; } }
         if (dah) st = 'SUDAH';
         else if (tdSkip) st = 'TAK_DAPAT';
-        else if (kini >= m + SUP_TENGGANG) st = 'TERLEPAS';
-        else if (kini >= m) st = 'SEKARANG';
-        else st = 'AKAN';
-        out.push({ kunci: k, id: s.id, nama: s.nama + ((s.kali || 1) > 1 ? ' (' + urut + '/' + s.kali + ')' : ''), namaAsal: s.nama, min: m, st: st, rek: dah ? { lewat: r.lewat[urut - 1] } : null,
+        else if (tahan) st = kini >= m ? 'MENUNGGU' : 'AKAN';
+        else {
+          e = Math.max(m, bolehMula);
+          if (kini >= e + SUP_TENGGANG) st = 'TERLEPAS';
+          else if (kini >= e) st = 'SEKARANG';
+          else st = e > m ? 'TUNGGU' : 'AKAN';
+          if (st === 'TERLEPAS' || st === 'SEKARANG') tahan = true; else bolehMula = e + SUP_SELANG;
+        }
+        out.push({ kunci: k, id: s.id, nama: s.nama + ((s.kali || 1) > 1 ? ' (' + urut + '/' + s.kali + ')' : ''), namaAsal: s.nama, min: e, asal: m, urutan: i, st: st, rek: dah ? { lewat: r.lewat[urut - 1] } : null,
           kAlih: sus[i].kAlih, alihDari: sus[i].alihDari != null ? sus[i].alihDari : null });
       }
-      for (i = 0; i < SUP.senarai.length; i++) if (SUP.senarai[i].habis) out.push({ kunci: '', id: SUP.senarai[i].id, nama: SUP.senarai[i].nama, min: 99999, st: 'HABIS' });
-      out.sort(function(x, y) { return x.min - y.min; });
+      for (i = 0; i < SUP.senarai.length; i++) if (SUP.senarai[i].habis) out.push({ kunci: '', id: SUP.senarai[i].id, nama: SUP.senarai[i].nama, min: 99999, asal: 99999, urutan: 99999 + i, st: 'HABIS' });
+      out.sort(function(x, y) { return (x.asal - y.asal) || (x.urutan - y.urutan); }); // ikut masa susunan, jadi giliran tidak bertukar tempat
       return out;
     }
     function supMinKeMs(m) { var p = coachHariData.id.split('-'); return new Date(+p[0], +p[1] - 1, +p[2], 0, m).getTime(); }
+    // 21 Dis: masa dos terakhir dimakan hari ini (minit hari coach, semua suplemen), atau null kalau belum ada
+    function supAkhirMakan() {
+      var mk = coachHariData.hari.suplemenMakan || {}, mula = supMinKeMs(0), akhir = null, k, a, i, v;
+      for (k in mk) {
+        if (!mk.hasOwnProperty(k) || !mk[k] || !mk[k].at) continue;
+        a = mk[k].at;
+        for (i = 0; i < a.length; i++) { v = +a[i]; if (v && (akhir === null || v > akhir)) akhir = v; }
+      }
+      return akhir === null ? null : Math.floor((akhir - mula) / 60000);
+    }
+    // 21 Dis: ayat dos seterusnya selepas SUDAH MAKAN
+    function supTeksSeterus() {
+      var sl = supSlotHari(), i;
+      for (i = 0; i < sl.length; i++) if (sl[i].st === 'TUNGGU') return ' Dos seterusnya, ' + sl[i].nama + ', boleh dimakan pukul ' + coachTeksMasa(sl[i].min) + ', iaitu ' + SUP_SELANG + ' minit selepas dos ini.';
+      return '';
+    }
     function supTerlepas() { if (!SUP.dimuat) return []; return supSlotHari().filter(function(x) { return x.st === 'TERLEPAS'; }); }
     function supSekarang() { if (!SUP.dimuat) return []; return supSlotHari().filter(function(x) { return x.st === 'SEKARANG'; }); }
     function supMesejKunci() {
@@ -17776,14 +17807,16 @@
     var SUP_BTN = 'padding:4px 8px;margin:2px 2px;border:2px solid #000;border-radius:8px;background:#fff;color:#000;font-family:inherit;font-size:0.8rem;font-weight:bold;cursor:pointer;';
     var SUP_BTNA = SUP_BTN + 'background:#000;color:#fff;';
     // 13 Dis: dos dalam giliran SUSUN SEMULA = TERLEPAS, atau sudah dialih tetapi belum dimakan (boleh ditunda lagi berkali-kali)
-    function supGiliran(x) { return x.st === 'TERLEPAS' || (x.alihDari != null && (x.st === 'SEKARANG' || x.st === 'AKAN')); }
+    // 21 Dis: dos MENUNGGU (sudah lewat, menunggu giliran) juga disusun semula bersama dos yang terlepas
+    function supGiliran(x) { return x.st === 'TERLEPAS' || x.st === 'MENUNGGU' || (x.alihDari != null && (x.st === 'SEKARANG' || x.st === 'AKAN' || x.st === 'TUNGGU')); }
     // Tab SUPLEMEN: jadual HARI INI (disusun app) + butang EDIT SENARAI SUPLEMEN
     function supLukis() {
       var tp = el('ub-tips-nutrisi');
       if (!tp || !SUP.buka) return;
       if (!SUP.dimuat) { tp.innerHTML = 'Memuatkan suplemen...'; supMuat().then(supLukis); return; }
       var h = '<div style="font-weight:bold;font-size:1.1rem;">SUPLEMEN (KETAT)</div>' +
-        '<div style="font-size:0.8rem;border-left:4px solid #000;padding-left:6px;margin:4px 0 8px;">Masa disusun oleh APP pada slot AIR (makan dengan segelas air). Terlepas SATU dos (lepas ' + SUP_TENGGANG + ' min) → semua laci, ARKED, game, Pawagam, Pentas, Perpustakaan & Dewan Tulis DIKUNCI sampai dimakan.</div>';
+        '<div style="font-size:0.8rem;border-left:4px solid #000;padding-left:6px;margin:4px 0 8px;">Masa disusun oleh APP pada slot AIR (makan dengan segelas air). Terlepas SATU dos (lepas ' + SUP_TENGGANG + ' min) → semua laci, ARKED, game, Pawagam, Pentas, Perpustakaan & Dewan Tulis DIKUNCI sampai dimakan. ' +
+        'Makan satu dos sahaja pada satu masa. Dos seterusnya menunggu ' + SUP_SELANG + ' minit selepas dos sebelumnya dimakan, walaupun dos itu sudah lewat.</div>';
       if (SUP.mesej) h += '<div style="border:2px solid #000;border-radius:6px;padding:4px 6px;margin:4px 0;font-weight:bold;">' + escKapal(SUP.mesej) + '</div>';
       var sl = supSlotHari(), i, x, tn = coachHariData.hari.supTunda || 0, jarakDi = -1, jarakLepas = false;
       // 13 Dis: butang SUSUN SEMULA pada baris pertama dalam giliran. Boleh ditekan berkali-kali: tiada lagi yang terlepas → TUNDA LAGI
@@ -17794,15 +17827,17 @@
       else if (!SUP.senarai.length) h += '<div style="font-size:0.85rem;margin:4px 0;">Belum ada suplemen. Tekan EDIT SENARAI SUPLEMEN di bawah.</div>';
       for (i = 0; i < sl.length && supSlotAir().length; i++) {
         x = sl[i];
-        var lbl = { SUDAH: 'SUDAH' + (x.rek && x.rek.lewat ? ' (lewat)' : ''), SEKARANG: 'SEKARANG', AKAN: 'AKAN DATANG', TERLEPAS: 'TERLEPAS · KUNCI', TAK_DAPAT: 'TAK DAPAT (dialih)', HABIS: 'OUT OF STOCK', SUSUN: 'tak dikira hari ini (susunan baru)' }[x.st];
+        var lbl = { SUDAH: 'SUDAH' + (x.rek && x.rek.lewat ? ' (lewat)' : ''), SEKARANG: 'SEKARANG', AKAN: 'AKAN DATANG', TUNGGU: 'AKAN DATANG', MENUNGGU: 'MENUNGGU GILIRAN', TERLEPAS: 'TERLEPAS · KUNCI', TAK_DAPAT: 'TAK DAPAT (dialih)', HABIS: 'OUT OF STOCK', SUSUN: 'tak dikira hari ini (susunan baru)' }[x.st];
         h += '<div style="display:flex;align-items:center;gap:6px;padding:5px 0;border-bottom:1px solid #000;">' +
           '<div style="flex:1;"><b>' + escKapal(x.nama) + '</b><br><span style="font-size:0.8rem;">' + (x.st === 'HABIS' ? '' : coachTeksMasa(x.min) + ' · ') +
           (x.st === 'TERLEPAS' || x.st === 'HABIS' ? '<b style="background:#000;color:#fff;padding:0 4px;">' + lbl + '</b>' : '<b>' + lbl + '</b>') + '</span>' +
           (x.alihDari != null ? '<br><span style="font-size:0.75rem;">dialih dari ' + coachTeksMasa(x.alihDari) + '</span>' : '') +
-          (i === jarakDi ? '<br><button type="button" data-sp="jarak" style="' + SUP_BTN + 'margin-top:4px;">' + (jarakLepas ? 'SUSUN SEMULA' : 'TUNDA LAGI') + ' · SELANG 5 MIN</button>' : '') + '</div>' +
-          (x.st === 'SEKARANG' || x.st === 'TERLEPAS' || x.st === 'AKAN' ? '<button type="button" data-sp="makan" data-n="' + i + '" data-v="' + x.kunci + '" style="' + (x.st === 'AKAN' ? SUP_BTN : SUP_BTNA) + '">SUDAH MAKAN</button>' : '') +
-          (x.st === 'SEKARANG' || x.st === 'TERLEPAS' ? '<button type="button" data-sp="takdapat" data-n="' + i + '" data-v="' + x.kunci + '|' + x.min + '" style="' + SUP_BTN + '">TAK DAPAT</button>' : '') +
-          (i === 0 && x.alihDari == null && (x.st === 'SEKARANG' || x.st === 'TERLEPAS' || x.st === 'AKAN') ? '<br><button type="button" data-sp="tunda" style="' + SUP_BTN + 'margin-top:4px;">TUNDA · BELUM MAKAN PAGI</button>' : '') + // 24 Nov: dos PERTAMA sahaja
+          (x.asal != null && x.min !== x.asal ? '<br><span style="font-size:0.75rem;">Dijarakkan ' + SUP_SELANG + ' minit selepas dos sebelumnya dimakan. Masa asal ' + coachTeksMasa(x.asal) + '.</span>' : '') + // 21 Dis
+          (x.st === 'MENUNGGU' ? '<br><span style="font-size:0.75rem;">Dos sebelumnya belum dimakan. Dos ini boleh dimakan ' + SUP_SELANG + ' minit selepas dos itu dimakan.</span>' : '') +
+          (i === jarakDi && (jarakLepas || x.alihDari != null) ? '<br><button type="button" data-sp="jarak" style="' + SUP_BTN + 'margin-top:4px;">' + (jarakLepas ? 'SUSUN SEMULA' : 'TUNDA LAGI') + ' · SELANG 5 MIN</button>' : '') + '</div>' +
+          (x.st === 'SEKARANG' || x.st === 'TERLEPAS' || x.st === 'AKAN' || x.st === 'TUNGGU' || x.st === 'MENUNGGU' ? '<button type="button" data-sp="makan" data-n="' + i + '" data-v="' + x.kunci + '" style="' + (x.st === 'SEKARANG' || x.st === 'TERLEPAS' ? SUP_BTNA : SUP_BTN) + '">SUDAH MAKAN</button>' : '') +
+          (x.st === 'SEKARANG' || x.st === 'TERLEPAS' ? '<button type="button" data-sp="takdapat" data-n="' + i + '" data-v="' + x.kunci + '|' + x.asal + '" style="' + SUP_BTN + '">TAK DAPAT</button>' : '') +
+          (i === 0 && x.alihDari == null && (x.st === 'SEKARANG' || x.st === 'TERLEPAS' || x.st === 'AKAN' || x.st === 'TUNGGU') ? '<br><button type="button" data-sp="tunda" style="' + SUP_BTN + 'margin-top:4px;">TUNDA · BELUM MAKAN PAGI</button>' : '') + // 24 Nov: dos PERTAMA sahaja
           (x.st === 'SUDAH' ? '<button type="button" data-sp="batal" data-n="' + i + '" data-v="' + x.kunci + '" style="' + SUP_BTN + '">BATAL</button>' : '') + '</div>';
       }
       h += '<button type="button" data-sp="edit" class="btn" style="margin-top:10px;">EDIT SENARAI SUPLEMEN ›</button>';
@@ -17821,7 +17856,7 @@
         var slJ = supSlotHari(), lepasJ = [], sibukJ = [], alihJ, buangJ = {}, teksJ = [], qj, tj;
         for (qj = 0; qj < slJ.length; qj++) {
           if (supGiliran(slJ[qj])) { lepasJ.push(slJ[qj]); buangJ[slJ[qj].kAlih] = 1; }
-          else if (slJ[qj].st === 'SEKARANG' || slJ[qj].st === 'AKAN') sibukJ.push(slJ[qj].min);
+          else if (slJ[qj].st === 'SEKARANG' || slJ[qj].st === 'AKAN' || slJ[qj].st === 'TUNGGU') sibukJ.push(slJ[qj].min);
         }
         if (!lepasJ.length) return;
         // masa lama dos yang ditunda lagi diganti (bukan ditambah)
@@ -17847,10 +17882,10 @@
       if (a === 'tunda') {
         var slT = supSlotHari(), lama = coachHariData.hari.supTunda || 0, f = slT[0], baru;
         if (!f || f.st === 'HABIS' || f.st === 'SUDAH') return;
-        baru = Math.max(lama, coachMinitKini() + 30 - (f.min - lama));
+        baru = Math.max(lama, coachMinitKini() + 30 - (f.asal - lama)); // 21 Dis: masa susunan (bukan masa selepas selang)
         coachSimpanHari({ supTunda: baru }, function() { coachHariData.hari.supTunda = baru; });
         coachHariData.hari.supTunda = baru;
-        SUP.mesej = 'Ditunda (belum makan pagi) — semua suplemen hari ini dilonjak +' + baru + ' min. Dos pertama kini ' + coachTeksMasa(f.min - lama + baru) + '.';
+        SUP.mesej = 'Ditunda (belum makan pagi) — semua suplemen hari ini dilonjak +' + baru + ' min. Dos pertama kini ' + coachTeksMasa(f.asal - lama + baru) + '.';
         if (!supTerlepas().length && coachKunciMesej.indexOf('SUPLEMEN TERLEPAS') === 0) coachKunciMesej = '';
         supLukis();
         if (!supTerlepas().length) lukisTs();
@@ -17861,14 +17896,15 @@
         for (q = 0; q < sl.length; q++) if (sl[q].kunci === v && q === n) x = sl[q];
         if (!x || !v) return;
         // Rekod ikut NAMA: tambah / tolak SATU kali makan hari ini
-        var r = supRekMakan(x.namaAsal), at = r.at.slice(), lw = r.lewat.slice();
-        if (a === 'makan') { at.push(Date.now()); lw.push(x.st === 'TERLEPAS' || x.alihDari != null); } else { at.pop(); lw.pop(); } // dos yang dialih tetap dikira lewat
+        var r = supRekMakan(x.namaAsal), at = r.at.slice(), lw = r.lewat.slice(), kunciDulu = supTerlepas().length > 0;
+        // dos yang dialih tetap dikira lewat. 21 Dis: dimakan selepas tenggang masa susunannya juga dikira lewat
+        if (a === 'makan') { at.push(Date.now()); lw.push(x.st === 'TERLEPAS' || x.alihDari != null || coachMinitKini() >= x.asal + SUP_TENGGANG); } else { at.pop(); lw.pop(); }
         o = {}; o[v] = { at: at, lewat: lw, nama: x.namaAsal };
         coachSimpanHari({ suplemenMakan: o }, function() {
           var m = coachHariData.hari.suplemenMakan || (coachHariData.hari.suplemenMakan = {});
           m[v] = { at: at, lewat: lw, nama: x.namaAsal };
         });
-        SUP.mesej = a === 'makan' ? (x.nama + ' — SUDAH MAKAN.' + (!supTerlepas().length && x.st === 'TERLEPAS' ? ' Kunci dibuka.' : '')) : '';
+        SUP.mesej = a === 'makan' ? (x.nama + ' — SUDAH MAKAN.' + (kunciDulu && !supTerlepas().length ? ' Kunci dibuka.' : '') + supTeksSeterus()) : ''; // 21 Dis: dos seterusnya
         if (!supTerlepas().length && coachKunciMesej.indexOf('SUPLEMEN TERLEPAS') === 0) coachKunciMesej = '';
         supLukis();
         if (!supTerlepas().length) lukisTs();
