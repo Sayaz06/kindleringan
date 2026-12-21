@@ -8368,7 +8368,20 @@
     arked_tutup_semua: 'Opss, semua kedai game tutup kerana stok vocab belum cukup.',
     arked_tambah_stok: 'Untuk menambah stok kedai yang tutup:',
     kapal_kosong: 'Opss, tiada kapal di pelabuhan ini.',
-    laci_kosong: 'Tiada laci {bidang} yang menunggu untuk diulang kaji sekarang. Laci yang sudah masuk SR akan muncul semula bila tiba masa ulang kaji.'
+    laci_kosong: 'Tiada laci {bidang} yang menunggu untuk diulang kaji sekarang. Laci yang sudah masuk SR akan muncul semula bila tiba masa ulang kaji.',
+    // ═══ C1. STUDY LEWAT MALAM (22 Dis) ═══
+    // Lepas masa tidur, kunci laci tidak boleh dibuka dengan tugas lagi. Pengguna yang perlu study untuk exam esok boleh buka sendiri.
+    study_lewat_tanya: [
+      'Laci dikunci kerana banyak tugas terlepas hari ini, dan sekarang sudah lepas masa tidur.',
+      'Kalau awak perlu study untuk exam esok, tekan Ya. Kunci laci dibuka sampai pukul 4 pagi.',
+      'Cuba tidur secepat yang boleh. Tidur membantu hafalan melekat.'
+    ],
+    study_lewat_tawar: 'Kalau awak perlu study untuk exam esok, tekan BUKA LACI UNTUK STUDY EXAM. Kunci laci dibuka sampai pukul 4 pagi.',
+    study_lewat_hidup: [
+      'Mod study lewat malam sedang hidup. Laci dibuka sampai pukul 4 pagi.',
+      'Hafal yang paling penting dahulu, kemudian tidur. Tidur membantu hafalan melekat.'
+    ],
+    btn_study_lewat: 'BUKA LACI UNTUK STUDY EXAM'
   };
   // Ambil skrip dari bank: cskrip('kunci', { nama: nilai })
   function cskrip(k, o) {
@@ -11432,6 +11445,7 @@
       var p = h.pening || [];
       if (p.length) t.push('Pening hari ini: ' + p.length + ' kali (' + p.join(', ') + ')');
       if (h.skrinLewat && h.skrinLewat.minit) t.push('Skrin lewat malam ini: ~' + h.skrinLewat.minit + ' min (selepas masa malapkan lampu).');
+      if (h.studyLewat && h.studyLewat.at) { var sdL = new Date(h.studyLewat.at); t.push('Study lewat malam untuk exam: kunci laci dibuka pukul ' + coachTeksMasa(sdL.getHours() * 60 + sdL.getMinutes()) + '.'); } // 22 Dis
       if (new Date().getDay() === 0) t.push('HARI AHAD: semakan mingguan — tekan RUMUSAN MINGGU, salin ke chat AI.');
       el('coach-hari').textContent = t.join('\n');
       coachSkrinSimpanTidur();
@@ -11588,7 +11602,10 @@
         if (!gMakan && kini >= akhirMakan) markah += COACH_BERAT.makan;
       }
       markah = Math.round(markah * 10) / 10; // teguk air = pecahan markah
-      return { kat: kat, markah: markah, tidur: coachStatusTidurSemalam(), adaJadual: !!j, kunci: markah > COACH_HAD_KUNCI, lepasTidur: j ? kini >= j.tidur : false };
+      // 22 Dis: STUDY LEWAT MALAM. Lepas masa tidur kunci tidak boleh dibuka dengan tugas, jadi pengguna boleh buka sendiri untuk study exam
+      //   (coach_hari.studyLewat). Berkuat kuasa sampai hari coach tamat (4 pagi). Kunci suplemen, air dan solat tidak terjejas.
+      var lepasT = j ? kini >= j.tidur : false, studyL = !!(lepasT && coachHariData.hari.studyLewat);
+      return { kat: kat, markah: markah, tidur: coachStatusTidurSemalam(), adaJadual: !!j, kunci: markah > COACH_HAD_KUNCI && !studyL, lepasTidur: lepasT, studyLewat: studyL };
     }
     // ══ CARTA PAI BULAT (SVG hitam-putih, PERKATAAN sahaja — tiada simbol / corak) ══
     // Setiap pai = 100% penuh. Setiap hirisan ditulis NAMA + PERATUS di dalamnya (hirisan < 20%: di luar bulatan + garis).
@@ -14182,6 +14199,9 @@
         skA.push(coachHariPendek(hariA[i]) + ' ~' + (sl.minit || 0) + ' min' + (sl.akhirAt ? ' (akhir ' + coachTeksMasa(new Date(sl.akhirAt).getHours() * 60 + new Date(sl.akhirAt).getMinutes()) + ')' : '') + (sl.pilihan ? ' · ditegur → ' + sl.pilihan : ''));
       }
       L.push('8. SKRIN LEWAT MALAM (selepas masa malapkan lampu; malam hari itu): ' + (skN ? skN + ' malam, jumlah ~' + skJ + ' min — ' + skA.join(' · ') : 'tiada') + '. Kaitkan dengan tidur / tidur berlebihan / pening.');
+      var stdA = []; // 22 Dis: malam kunci laci dibuka untuk study exam
+      for (i = 0; i < 7; i++) if ((M[hariA[i]] || {}).studyLewat) stdA.push(coachHariPendek(hariA[i]));
+      L.push('8b. STUDY LEWAT MALAM (kunci laci dibuka untuk study exam esok): ' + (stdA.length ? stdA.length + ' malam, iaitu ' + stdA.join(', ') : 'tiada') + '.');
       // 9. BUKU KEPUTUSAN
       L.push('');
       var bk = COACH_BUKU[dA.musim || 'CUTI'] || [];
@@ -14449,7 +14469,10 @@
           babak('Hah, laci saya KUNCI dulu!\nBanyak sangat tugas terlepas hari ni — markah ' + kk.markah + ', had saya ' + COACH_HAD_KUNCI + '.\nPergi USAHA, cari bangunan yang ada tanda TERLEPAS. Siapkan lewat pun tak apa, atau buat GANTI.', 'marah',
             [['JOM KE USAHA', function() { bukaTs(); }]]);
         } else if (kini >= j.tidur) {
-          babak('Dah lewat ni. Masa tidur dah sampai.\nTutup lampu, rehat. Esok kita sambung, ok?', 'diam', dah.tidur ? [] : [['KE BILIK TIDUR (LAMPU DITUTUP)', function() { bukaBilik(); }]]);
+          var btnTdr = dah.tidur ? [] : [['KE BILIK TIDUR (LAMPU DITUTUP)', function() { bukaBilik(); }]];
+          if (kk.kunci) btnTdr.push([cskrip('btn_study_lewat'), function() { coachStudyLewat(); }]); // 22 Dis
+          babak('Dah lewat ni. Masa tidur dah sampai.\nTutup lampu, rehat. Esok kita sambung, ok?' + (kk.kunci ? '\n' + cskrip('study_lewat_tawar') : ''), 'diam', btnTdr);
+          if (kk.studyLewat) babak(cskrip('study_lewat_hidup'), 'diam');
         } else if (aktif && aktif.jenis === 'air') {
           babak('Masa seteguk air (slot ' + aktif.kunci.replace('air', '') + ').\nSatu teguk air kosong setiap ' + COACH_TEGUK_SELANG + ' minit — tekan + 1 TEGUK kat Makmal.', 'masuk', [['JOM KE MAKMAL HIDRASI', function() { bukaMakmal(); }]]);
         } else if (aktif && aktif.jenis === 'senaman') {
@@ -15364,6 +15387,13 @@
     // ── KUNCI HEALTH FIRST pada butang LACI di menu ──
     // Belum isi laporan pagi → ke page COACH dulu. Markah diabaikan > had → DIKUNCI (ke page COACH).
     // Gagal baca Firebase → JANGAN halang (laci dibuka seperti biasa).
+    // 22 Dis: STUDY LEWAT MALAM. Simpan coach_hari.studyLewat, kemudian sambung (lepas) atau lukis semula page COACH.
+    function coachStudyLewat(lepas) {
+      var at = Date.now();
+      coachKunciMesej = '';
+      coachSimpanHari({ studyLewat: { at: at } }, function() { coachHariData.hari.studyLewat = { at: at }; });
+      if (lepas) lepas();
+    }
     function coachSemakKunci(teruskan) {
       if (!currentUser) { teruskan(); return; }
       var perluMuat = coachHariData.id !== coachHariId() || !coachHariData.dimuatAt || Date.now() - coachHariData.dimuatAt > 5 * 60 * 1000;
@@ -15374,6 +15404,10 @@
           return;
         }
         var kk = coachKiraKesihatan();
+        if (kk.kunci && kk.lepasTidur) { // 22 Dis: lepas masa tidur → tanya, Ya = buka kunci laci untuk study exam
+          kSahkan(cskrip('study_lewat_tanya'), function() { coachStudyLewat(function() { coachSemakKunci(teruskan); }); });
+          return;
+        }
         if (kk.kunci) {
           coachKunciMesej = 'Laci tidak boleh dibuka sekarang.';
           bukaCoach(false);
