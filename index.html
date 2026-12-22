@@ -4222,9 +4222,15 @@
       if (sfOn()) { bukaSoalanFakta(); return; }
       srBebas = false; startFakta();
     }
-    // 17 Nov: Laci Reasoning / Presenting kini cara WRITING (karangan app phone → bacaan → kapal → DALAM KAPAL → laci)
+    // 17 Nov: Laci Presenting kini cara WRITING (karangan app phone → bacaan → kapal → DALAM KAPAL → laci)
+    // 22 Dis: LACI REASONING = PETA (macam Laci Fakta): bab, soalan, isi "BM = BI = kata kunci", SR ikut bab. Karangan Reasoning diganti.
+    function bukaReasoningPeta() {
+      faktaJenis = 'reasoning';
+      if (sfOn()) { bukaSoalanFakta(); return; }
+      srBebas = false; pkMasukLaciFakta(); // panduan dahulu bila ada bab lain belum siap / SR bab sampai masa
+    }
     var _btnReasoning = document.getElementById('btn-go-reasoning');
-    if (_btnReasoning) _btnReasoning.onclick = function() { startLaciWriting('reasoning'); };
+    if (_btnReasoning) _btnReasoning.onclick = function() { bukaReasoningPeta(); };
     var _btnPresenting = document.getElementById('btn-go-presenting');
     if (_btnPresenting) _btnPresenting.onclick = function() { startLaciWriting('presenting'); };
 
@@ -4576,7 +4582,21 @@
       var d = new Date(ms), j = d.getHours(), m = d.getMinutes();
       return d.getDate() + ' ' + PK_BULAN[d.getMonth()] + ', ' + (j < 10 ? '0' : '') + j + ':' + (m < 10 ? '0' : '') + m;
     }
-    function pkRef(kol, id) { return db.collection('users').doc(currentUser.uid).collection(kol).doc(id); }
+    // 22 Dis: LACI REASONING = PETA guna enjin yang SAMA — koleksi ikut faktaJenis
+    //   'reasoning': reasoning_topics / reasoning_drawer / reasoning_bab_sr (ditulis app phone, Laci Reasoning)
+    function pkPeta() { return faktaJenis === 'fakta' || faktaJenis === 'reasoning'; }
+    function pkKol(kol) {
+      if (faktaJenis !== 'reasoning') return kol;
+      if (kol === 'fakta_bab_sr') return 'reasoning_bab_sr';
+      if (kol === 'topics' || kol === 'drawer') return 'reasoning_' + kol;
+      return kol;
+    }
+    // Teks sistem sahaja (bukan teks pengguna): Laci Reasoning sebut SOALAN, bukan fakta
+    function pkKata(s) {
+      if (faktaJenis !== 'reasoning') return s;
+      return String(s).replace(/Laci Fakta/g, 'Laci Reasoning').replace(/LACI FAKTA/g, 'LACI REASONING').replace(/FAKTA/g, 'SOALAN').replace(/Fakta/g, 'Soalan').replace(/fakta/g, 'soalan');
+    }
+    function pkRef(kol, id) { return db.collection('users').doc(currentUser.uid).collection(pkKol(kol)).doc(id); }
     function pkPecah(ayat) {
       var p = String(ayat || '').replace(/\s*\n\s*/g, ' ').split('=');
       return { bm: pkTrim(p[0]), bi: pkTrim(p[1]), kk: pkTrim(p.slice(2).join('=')) };
@@ -4746,8 +4766,8 @@
     }
     function pkKadBabSiap(t) {
       var s = PK.srDoc[t.id], tiba = !!(s && s.nextDueAt && s.nextDueAt <= Date.now());
-      return pkKadInfo('babsiap', t.id, t.name || '', 'Semua fakta dalam bab "' + (t.name || '') + '" siap dihafal.\n\n' + (pkTeksSR(t.id) || 'SR bab bermula 20 minit selepas fakta terakhir siap.') +
-        (tiba ? '\nTekan SETERUSNYA untuk mula SR bab.' : '\nTekan SETERUSNYA untuk buka Panduan Laci Fakta.'), { pkSRtiba: tiba });
+      return pkKadInfo('babsiap', t.id, t.name || '', pkKata('Semua fakta dalam bab "') + (t.name || '') + '" siap dihafal.\n\n' + (pkTeksSR(t.id) || pkKata('SR bab bermula 20 minit selepas fakta terakhir siap.')) +
+        pkKata(tiba ? '\nTekan SETERUSNYA untuk mula SR bab.' : '\nTekan SETERUSNYA untuk buka Panduan Laci Fakta.'), { pkSRtiba: tiba });
     }
 
     // Ganti rebuildFaktaCards bila topik aktif ialah bab peta (modPokok)
@@ -4756,7 +4776,7 @@
       faktaMesejKosong = '';
       PK.namaBab[t.id] = t.name || '';
       Promise.all([
-        db.collection('users').doc(uid).collection('drawer').where('topicId', '==', t.id).get(),
+        db.collection('users').doc(uid).collection(pkKol('drawer')).where('topicId', '==', t.id).get(),
         pkRef('fakta_bab_sr', t.id).get().catch(function() { return null; })
       ]).then(function(res) {
         allDrawers = allDrawers.filter(function(d) { return d.topicId !== t.id; });
@@ -4766,7 +4786,7 @@
         var P = pkPokok(t.id);
         if (!P.berisi.length) {
           cards = []; cardIndex = 0;
-          faktaMesejKosong = 'Bab "' + (t.name || '') + '" belum ada fakta yang berisi.\nTambah isi fakta di Peta Bab dalam app phone, kemudian buka semula.';
+          faktaMesejKosong = 'Bab "' + (t.name || '') + pkKata('" belum ada fakta yang berisi.\nTambah isi fakta di Peta Bab dalam app phone, kemudian buka semula.');
           setText('play-mode', 'FAKTA'); setText('play-progress', ''); setText('play-meta', ''); setCardImage('');
           cb && cb(false);
           return;
@@ -4789,7 +4809,7 @@
     }
     var _pkRebuildAsal = rebuildFaktaCards;
     rebuildFaktaCards = function(cb) {
-      if (faktaJenis === 'fakta' && !srBebas && currentUser) {
+      if (pkPeta() && !srBebas && currentUser) { // 22 Dis: + Laci Reasoning (peta)
         var t = null, i;
         for (i = 0; i < allTopics.length; i++) if (allTopics[i].isActive) { t = allTopics[i]; break; }
         if (t && t.modPokok) { activeTopic = t; return pkRebuild(cb); }
@@ -4800,12 +4820,13 @@
     var _pkSROverdueAsal = loadSROverdue;
     loadSROverdue = function(colName) {
       if (colName === 'fakta_sr_queue' && faktaJenis === 'fakta') return Promise.resolve([]);
+      if (colName === 'reasoning_sr_queue' && faktaJenis === 'reasoning') return Promise.resolve([]); // 22 Dis: Reasoning = peta, SR ikut bab
       return _pkSROverdueAsal.apply(this, arguments);
     };
     // ...dan tiada daftar SR baris baharu. Kad bab peta: F2 kelima tanda isi itu siap.
     var _pkDaftarAsal = daftarSRBaru;
     daftarSRBaru = function(drawerId, modeName, itemIndex, barisText, fid) {
-      if (modeName === 'fakta' && faktaJenis === 'fakta') {
+      if (modeName === 'fakta' && pkPeta()) {
         var c = cards[cardIndex];
         if (c && c.pkNama && fid != null) return pkTandaIsi(drawerId, fid);
         return Promise.resolve();
@@ -4838,9 +4859,9 @@
       }).then(function() {
         if (!kadSiap) return;
         kadSiap.pkSeterusnyaId = nx ? nx.id : null;
-        if (nx) kadSiap.pkTeks = 'Fakta "' + c.pkNama + '" siap dihafal.\n\nFakta seterusnya: ' + (nx.title || 'Fakta') + '.\nTekan SETERUSNYA untuk mula.';
+        if (nx) kadSiap.pkTeks = pkKata('Fakta "') + c.pkNama + pkKata('" siap dihafal.\n\nFakta seterusnya: ') + (nx.title || 'Fakta') + '.\nTekan SETERUSNYA untuk mula.';
         else {
-          kadSiap.pkTeks = 'Fakta "' + c.pkNama + '" siap dihafal.\nSemua fakta dalam bab "' + (t.name || '') + '" siap dihafal.\n\n' + pkTeksSR(t.id) + '\nTekan SETERUSNYA untuk buka Panduan Laci Fakta.';
+          kadSiap.pkTeks = pkKata('Fakta "') + c.pkNama + pkKata('" siap dihafal.\nSemua fakta dalam bab "') + (t.name || '') + '" siap dihafal.\n\n' + pkTeksSR(t.id) + pkKata('\nTekan SETERUSNYA untuk buka Panduan Laci Fakta.');
           kadSiap.pkBabSiap = true;
         }
       });
@@ -4863,13 +4884,13 @@
         var n = c.pkJenis === 'rantai' ? c.pkHingga : c.pkJum, kk = [];
         for (i = 0; i < n; i++) if (c.pkKkIsi[i]) kk.push((i + 1) + '. ' + c.pkKkIsi[i]);
         mod = (c.pkJenis === 'rantai' ? 'RANTAI ISI, ' : (c.pkJenis === 'sr' ? 'SR BAB, ' : 'KAD PENUH, ')) + c.pkNama;
-        prog = c.pkJenis === 'sr' ? ('Fakta ' + c.pkNo + ' daripada ' + c.pkJumFakta) : (n === 1 ? 'Isi 1' : ('Isi 1 hingga ' + n));
+        prog = c.pkJenis === 'sr' ? (pkKata('Fakta ') + c.pkNo + ' daripada ' + c.pkJumFakta) : (n === 1 ? 'Isi 1' : ('Isi 1 hingga ' + n));
         if (showTips) {
           sisi = 'KATA KUNCI';
           teks = kk.length ? kk.join('\n') : '(Tiada kata kunci)';
         } else {
-          sisi = isFlipped ? (n === 1 ? 'ISI FAKTA' : 'SEMUA ISI') : 'NAMA FAKTA';
-          teks = c.pkNama + '\n\n' + (n === 1 ? 'Sebut isi fakta ini.' : ('Sebut isi 1 hingga ' + n + '.')) + '\n\n' + (isFlipped ? c.pkSemuaBm.slice(0, n).join('\n') : 'Jawapan disorok.');
+          sisi = pkKata(isFlipped ? (n === 1 ? 'ISI FAKTA' : 'SEMUA ISI') : 'NAMA FAKTA');
+          teks = c.pkNama + '\n\n' + (n === 1 ? pkKata('Sebut isi fakta ini.') : ('Sebut isi 1 hingga ' + n + '.')) + '\n\n' + (isFlipped ? c.pkSemuaBm.slice(0, n).join('\n') : 'Jawapan disorok.');
           meta = isFlipped ? '' : 'Sebut dahulu, kemudian tekan UNHIDE atau SETERUSNYA.';
         }
         if (bf) { bf.textContent = isFlipped ? 'Hide' : 'Unhide'; bf.className = isFlipped ? 'btn-sm on' : 'btn-sm'; }
@@ -4906,7 +4927,7 @@
       if (paparBm) setText('side-label', 'AYAT BAHASA MELAYU');
       else if (c.back) setText('side-label', 'TERJEMAHAN BAHASA INGGERIS');
       else if (c.fasa === 2) {
-        setText('side-label', 'NAMA FAKTA DAN NOMBOR ISI');
+        setText('side-label', pkKata('NAMA FAKTA DAN NOMBOR ISI'));
         setText('main-text', c.pkNama + '\nIsi ' + c.pkIsi + ' daripada ' + c.pkJum);
       } else setText('side-label', 'TERJEMAHAN BAHASA INGGERIS');
     }
@@ -4954,7 +4975,7 @@
       if (!c.pkSeterusnyaId) { pkBukaPanduan(true); return; }
       function teruskan() {
         isBusy = true;
-        setText('main-text', 'Memuatkan fakta seterusnya...');
+        setText('main-text', pkKata('Memuatkan fakta seterusnya...'));
         rebuildFaktaCards(function(ok) {
           isBusy = false;
           isFlipped = false; showTips = false;
@@ -4969,7 +4990,7 @@
     // ── SR BAB: kad penuh setiap fakta berisi, INGAT atau LUPA ──
     function pkMulaSR(tid, nama) {
       if (!currentUser || !tid) return;
-      mode = 'fakta'; faktaJenis = 'fakta'; srBebas = false; srModeAktif = false; srLaciSemasa = null; bahasaSumber = 'bahasa';
+      mode = 'fakta'; faktaJenis = faktaJenis === 'reasoning' ? 'reasoning' : 'fakta'; srBebas = false; srModeAktif = false; srLaciSemasa = null; bahasaSumber = 'bahasa';
       isFlipped = false; showTips = false; isBusy = true; isLoading = false;
       PK.namaBab[tid] = nama || PK.namaBab[tid] || '';
       showScreen('screen-play');
@@ -4979,7 +5000,7 @@
       setCardImage('');
       cards = []; cardIndex = 0;
       Promise.all([
-        db.collection('users').doc(currentUser.uid).collection('drawer').where('topicId', '==', tid).get(),
+        db.collection('users').doc(currentUser.uid).collection(pkKol('drawer')).where('topicId', '==', tid).get(),
         pkRef('fakta_bab_sr', tid).get().catch(function() { return null; })
       ]).then(function(res) {
         allDrawers = allDrawers.filter(function(d) { return d.topicId !== tid; });
@@ -4990,7 +5011,7 @@
           isBusy = false;
           if (!P.lengkap) {
             cards = [pkKadInfo('info', tid, PK.namaBab[tid], 'Bab "' + PK.namaBab[tid] + '" belum lengkap. Ada ' + (P.berisi.length - P.hijau.length) +
-              ' fakta yang belum dihafal, iaitu fakta baharu atau fakta yang lupa.\n\nSambung hafal bab ini dahulu. SR bab akan bermula semula dari Fasa 1 bila semua fakta siap.\nTekan SETERUSNYA untuk buka Panduan Laci Fakta.')];
+              pkKata(' fakta yang belum dihafal, iaitu fakta baharu atau fakta yang lupa.\n\nSambung hafal bab ini dahulu. SR bab akan bermula semula dari Fasa 1 bila semua fakta siap.\nTekan SETERUSNYA untuk buka Panduan Laci Fakta.'))];
             cardIndex = 0; renderCard();
             return;
           }
@@ -5033,12 +5054,12 @@
       s.disimpan = true;
       var ref = pkRef('fakta_bab_sr', s.tid);
       if (!s.lupa.length) {
-        c.pkTeks = 'SR bab "' + s.nama + '" kali ke-' + (s.fasa + 1) + ' selesai.\nSemua ' + s.ingat + ' fakta diingat.\n\nSR bab seterusnya pada ' + pkTarikh(now + getSRInterval(s.fasa + 1)) + '.\nTekan SETERUSNYA untuk buka Panduan Laci Fakta.';
+        c.pkTeks = 'SR bab "' + s.nama + '" kali ke-' + (s.fasa + 1) + ' selesai.\nSemua ' + s.ingat + pkKata(' fakta diingat.\n\nSR bab seterusnya pada ') + pkTarikh(now + getSRInterval(s.fasa + 1)) + pkKata('.\nTekan SETERUSNYA untuk buka Panduan Laci Fakta.');
       } else {
         L = [];
         for (i = 0; i < s.lupa.length; i++) L.push((i + 1) + '. ' + s.lupa[i].nama);
-        c.pkTeks = 'SR bab "' + s.nama + '" selesai.\nDiingat: ' + s.ingat + ' fakta. Lupa: ' + s.lupa.length + ' fakta.\n\nFakta yang lupa jadi merah:\n' + L.join('\n') +
-          '\n\nHafal semula fakta itu dahulu. SR bab akan bermula semula dari Fasa 1 bila semua fakta siap.\nTekan SETERUSNYA untuk mula hafal semula.';
+        c.pkTeks = 'SR bab "' + s.nama + '" selesai.\nDiingat: ' + s.ingat + pkKata(' fakta. Lupa: ') + s.lupa.length + pkKata(' fakta.\n\nFakta yang lupa jadi merah:\n') + L.join('\n') +
+          pkKata('\n\nHafal semula fakta itu dahulu. SR bab akan bermula semula dari Fasa 1 bila semua fakta siap.\nTekan SETERUSNYA untuk mula hafal semula.');
       }
       ref.get().then(function(snap) {
         var d = snap.exists ? (snap.data() || {}) : {}, fasa = d.fasaSemasa || 0, sej = (d.sejarahFasa || []).slice();
@@ -5058,7 +5079,7 @@
     function pkAktifkanBab(tid, faktaId, mulaSemula) {
       if (!currentUser) return;
       var reset = { lastIndex: 0, lastDrawerId: null, lastItemIndex: null, phoneFaktaPos: null, kindleFid: null };
-      var col = db.collection('users').doc(currentUser.uid).collection('topics');
+      var col = db.collection('users').doc(currentUser.uid).collection(pkKol('topics'));
       setText('play-err', '');
       col.where('isActive', '==', true).get().then(function(snap) {
         var batch = db.batch(), now = Date.now(), k, upd = { isActive: true, aktifAt: now, modPokok: true };
@@ -5090,7 +5111,7 @@
       isBusy = false; isLoading = false;
       bahasaSumber = 'bahasa'; // supaya topik aktif Laci Fakta dibaca semula (bukan laci Writing)
       loadCollections(function() {
-        db.collection('users').doc(currentUser.uid).collection('fakta_bab_sr').get().then(function(snap) {
+        db.collection('users').doc(currentUser.uid).collection(pkKol('fakta_bab_sr')).get().then(function(snap) {
           var semua = [], now = Date.now(), belum = [], tiba = [], akan = null, aktif = activeTopic, lain = 0, i;
           snap.forEach(function(doc) { var x = doc.data() || {}; x.id = doc.id; semua.push(x); PK.namaBab[x.id] = x.nama || PK.namaBab[x.id] || ''; });
           for (i = 0; i < semua.length; i++) {
@@ -5111,12 +5132,14 @@
     }
     function pkLukisPanduan(belum, tiba, akan, aktif) {
       var h = '', i, kotak = 'border:2px solid #000;border-radius:6px;padding:8px;margin:6px 0;';
+      var sb = document.querySelector('#screen-play-pokok .status-bar'); // 22 Dis: Laci Reasoning guna page panduan yang sama
+      if (sb) sb.textContent = faktaJenis === 'reasoning' ? 'PANDUAN LACI REASONING' : 'PANDUAN LACI FAKTA';
       h += '<div style="font-size:0.78rem;margin:6px 0 8px;">Ini peringatan sahaja. Awak boleh pilih bab mana-mana.</div>';
       h += '<div class="sf-label">LANGKAH 1: SAMBUNG BAB YANG BELUM SIAP</div>';
       if (!belum.length) h += '<div style="font-size:0.82rem;margin-bottom:6px;">Tiada bab yang sedang dihafal.</div>';
       for (i = 0; i < belum.length; i++) {
         h += '<div style="' + kotak + '"><div style="font-weight:bold;">' + pkEsc(belum[i].nama || '(tiada nama)') + (aktif && aktif.id === belum[i].id ? ' (bab aktif)' : '') + '</div>' +
-          '<div style="font-size:0.8rem;">' + (belum[i].hijau || 0) + ' daripada ' + belum[i].berisi + ' fakta siap dihafal.</div>' +
+          '<div style="font-size:0.8rem;">' + (belum[i].hijau || 0) + ' daripada ' + belum[i].berisi + pkKata(' fakta siap dihafal.') + '</div>' +
           '<button type="button" class="btn" data-pk-sambung="' + pkEsc(belum[i].id) + '">SAMBUNG HAFAL</button></div>';
       }
       h += '<div class="sf-label">LANGKAH 2: ULANG KAJI BAB YANG SUDAH SAMPAI MASA SR</div>';
@@ -8267,6 +8290,19 @@
       'Langkah 5. Main game di ARKED.',
       'Membaca atau mencatat sahaja belum menaikkan pai. Pai naik pada langkah 5.'
     ],
+    // 22 Dis: REASONING kini PETA macam Laci Fakta. Unit pai = isi peta Reasoning yang sudah dihafal.
+    kira_reasoning: [
+      'Macam mana pai REASONING dikira?',
+      'Pai REASONING dikira daripada bilangan isi dalam peta Reasoning yang sudah dihafal. Satu isi ialah satu point bersama sebabnya.'
+    ],
+    kira_kini_reasoning: 'Sekarang: {n} isi sudah dihafal. Sasaran REASONING ialah {sasaran} peratus daripada pai English.',
+    aliran_reasoning: [
+      'Bagaimana pai REASONING naik?',
+      'Langkah 1. Di app phone, buka Laci Reasoning dan bina peta soalan temuduga. Satu kotak ialah satu soalan, satu isi ialah satu point bersama sebabnya.',
+      'Langkah 2. Tekan Mula menghafal pada soalan itu.',
+      'Langkah 3. Di Kindle, buka bangunan REASONING dalam tab MUET dan hafal setiap isi sampai soalan itu jadi hijau.',
+      'Pai naik setiap kali satu isi siap dihafal.'
+    ],
     belajar_seimbang: [
       'Pai English awak sudah SEIMBANG. Teruskan main game yang paling rendah di ARKED bidang yang awak suka.',
       'Bandingkan pai (b) dengan pai (c) di bawah saya. Hirisan yang sama nama patut sama besar.'
@@ -11223,7 +11259,19 @@
         return { n: min || 0, game: nama };
       });
     }
-    function coachCacheKunci() { return 'coach_kiraan4_' + currentUser.uid; } // 22 Nov: kiraan4 — semua bidang (kecuali Listening) = vocab SR arked
+    // 22 Dis: REASONING = PETA — unit = bilangan isi peta Reasoning yang sudah dihafal (hafal.isiSiap yang masih wujud)
+    function rsKiraPeta() {
+      return kol0('reasoning_drawer').where('pokok', '==', true).get().then(function(q) {
+        var n = 0;
+        q.forEach(function(s) {
+          var x = s.data() || {}, siap = (x.hafal && x.hafal.isiSiap) || [], ada = {}, i;
+          for (i = 0; i < (x.items || []).length; i++) if (x.items[i] && x.items[i].fid != null && String(x.items[i].ayat || '').replace(/\s+/g, '')) ada[String(x.items[i].fid)] = 1;
+          for (i = 0; i < siap.length; i++) if (ada[String(siap[i])]) { n++; delete ada[String(siap[i])]; }
+        });
+        return { n: n, game: '' };
+      }).catch(function() { return { n: 0, game: '' }; });
+    }
+    function coachCacheKunci() { return 'coach_kiraan5_' + currentUser.uid; } // 22 Dis: kiraan5 — Reasoning = isi peta dihafal · bidang lain = vocab SR arked
     // Tunggu RESET MULA (sekali) siap dulu supaya progres GYM lama tidak dibaca dari cache
     function coachMuatData(paksa) { return coachResetMula().then(function() { return coachMuatData0(paksa); }); }
     function coachMuatData0(paksa) {
@@ -11235,7 +11283,7 @@
       }
       return Promise.all([
         coachKira('bahasa_sr_queue'), coachKira('fakta_sr_queue'),
-        arkKiraSR('reasoning'), arkKiraSR('presenting'), coachVocab(), // 22 Nov (Fasa 4): unit = vocab SR game PALING RENDAH arked bidang
+        rsKiraPeta(), arkKiraSR('presenting'), coachVocab(), // 22 Nov (Fasa 4): unit = vocab SR game PALING RENDAH arked bidang · 22 Dis: Reasoning = isi peta dihafal
         kol('coach').doc('tetapan').get().catch(function() { return null; }),
         kol('coach').doc('stok').get().catch(function() { return null; }),
         kol('coach').doc('profil').get().catch(function() { return null; }),
@@ -16794,7 +16842,7 @@
     var TS_HAL_USAHA = [['KESIHATAN & IBADAH', ['gym', 'taman', 'makmal', 'nutrisi', 'tidur', 'surau']]]; // 18 Nov: satu page 3 × 2
     // 18 Nov: tab MUET sendiri (sebelah TASKS) — baris 1 INPUT (Listening · Reading) · baris 2 OUTPUT (Speaking · Writing)
     var TS_HAL_MUET = [['ENGLISH MUET', ['pawagam', 'pustaka', 'pentas', 'tulis', 'reasoning', 'presenting']]]; // 22 Nov: + REASONING & PRESENTING
-    var TS_MUET_TAJUK = { pawagam: ['ENGLISH MUET INPUT', 'TEST FOCUS STUDENT'], pentas: ['ENGLISH MUET OUTPUT', 'TEST KREATIVITI PERFORMANCE STUDENT'], reasoning: ['REASONING & PRESENTING', 'KARANGAN DARI APP PHONE'] };
+    var TS_MUET_TAJUK = { pawagam: ['ENGLISH MUET INPUT', 'TEST FOCUS STUDENT'], pentas: ['ENGLISH MUET OUTPUT', 'TEST KREATIVITI PERFORMANCE STUDENT'], reasoning: ['REASONING & PRESENTING', 'PETA DAN KARANGAN DARI APP PHONE'] };
     var TS_HALAMAN = TS_HAL_USAHA, tsMod = 'ts', tsHalSimpan = { ts: 0, muet: 0 };
     // ══ TAB LACI (17 Nov) — senarai butang macam MENU · tekan → laci terus dibuka (kunci Health First & kira minit sama macam MENU) ══
     // 8 Dis: Laci Fakta paling atas, butang hitam (LC_HITAM)
@@ -16978,7 +17026,7 @@
           } catch (e) {}
         }
         var tanda = '';
-        if (tsMod === 'muet' && LJ[b[0]]) sub = 'Baca karangan app phone'; // 22 Nov: bangunan REASONING / PRESENTING (bukan laci)
+        if (tsMod === 'muet' && LJ[b[0]]) sub = b[0] === 'reasoning' ? 'Hafal peta soalan temuduga' : 'Baca karangan app phone'; // 22 Nov: bangunan PRESENTING (bukan laci) · 22 Dis: REASONING = laci peta
         try { tanda = (TS_LACI[b[0]] && !(tsMod === 'muet' && LJ[b[0]])) ? (kunciLaci ? 'DIKUNCI' : '') : tsTanda(b[0]); } catch (e) {}
         try { if (coachSolatKunci()) tanda = b[0] === 'surau' ? 'SOLAT DULU' : 'DIKUNCI'; else if (coachAirKunci()) tanda = b[0] === 'makmal' ? 'MINUM DULU' : 'DIKUNCI'; } catch (e) {} // KUNCI SOLAT / AIR
         // Tanda = cop di tengah bumbung, tutup simbol bangunan (gaya cop SOLD, 12 Nov) — tidak menolak bangunan ke bawah
@@ -17029,7 +17077,8 @@
       while (t && t !== this && !(t.getAttribute && t.getAttribute('data-ts'))) t = t.parentNode;
       if (!t || t === this) return;
       var k = t.getAttribute('data-ts');
-      if (tsMod === 'muet' && (k === 'reasoning' || k === 'presenting')) { bukaLwbB(k); return; } // 22 Nov: bangunan MUET (bukan laci)
+      if (tsMod === 'muet' && k === 'reasoning') { var bR = el('btn-go-reasoning'); if (bR) bR.click(); return; } // 22 Dis: REASONING = laci peta (kunci Health First sama macam laci)
+      if (tsMod === 'muet' && k === 'presenting') { bukaLwbB(k); return; } // 22 Nov: bangunan MUET (bukan laci)
       if (TS_LACI[k]) { var bL = el(TS_LACI[k]); if (bL) bL.click(); return; } // laci → ikut kunci Health First butang MENU
       if (k === 'gym') { bukaGym(); return; }
       if (k === 'taman') { bukaTaman(); return; }
@@ -22909,7 +22958,7 @@
       reading: 'Bahan sumber PETIKAN datang daripada kertas MUET Reading. Buka bangunan READING di tab MUET, tekan BACA KERTAS, kemudian tekan SUDAH BACA PART selepas habis membaca setiap Part.',
       readingq: 'Bahan sumber SOALAN datang daripada soalan kertas MUET Reading. Buka bangunan READING di tab MUET, tekan BACA KERTAS, kemudian tekan SUDAH BACA PART selepas habis membaca setiap Part.',
       pnkertas: 'Bahan datang daripada kertas MUET Listening. Buka bangunan LISTENING di tab MUET, tekan titik pertama (KERTAS LISTENING), jawab kertas itu sambil mendengar audionya, kemudian tekan SUDAH BACA KERTAS.',
-      reasoning: 'Bahan datang daripada karangan Reasoning yang awak tulis di app phone (Laci Reasoning). Tulis karangan di app phone dahulu. Kemudian buka bangunan REASONING di tab MUET, baca karangan itu dan tekan SUDAH BACA.',
+      reasoning: 'Reasoning kini guna peta soalan macam Laci Fakta, jadi tiada bahan baru di KILANG. Bina peta di app phone (Laci Reasoning), kemudian hafal di bangunan REASONING dalam tab MUET. Ayat lama yang sudah ada di sini masih boleh diterjemah.',
       presenting: 'Bahan datang daripada karangan Presenting yang awak tulis di app phone (Laci Presenting). Tulis karangan di app phone dahulu. Kemudian buka bangunan PRESENTING di tab MUET, baca karangan itu dan tekan SUDAH BACA.',
       readingb: 'Bahan sumber BUKAN MUET datang daripada petikan yang awak tulis di app phone (Laci Reading Bukan MUET). Tulis petikan di app phone dahulu. Kemudian buka bangunan READING di tab MUET, tekan titik kedua (BUKAN MUET), baca petikan itu dan tekan SUDAH BACA.'
     };
@@ -23054,7 +23103,7 @@
     var STA = { data: null, at: 0, muat: false, mesej: '' };
     // 24 Nov: PERINGKAT PERTAMA = APP PHONE · tekan → Kindle tulis coach/phone_buka → app phone bila dibuka terus masuk laci itu
     var STA_PHONE = { writing: 'writing', speaking: 'speaking', reading: 'reading', reasoning: 'reasoning', presenting: 'presenting' };
-    var STA_PHONE_KIRA = { writing: 1, reasoning: 1, presenting: 1 }; // bidang yang boleh dikira (soalan belum ada karangan)
+    var STA_PHONE_KIRA = { writing: 1, presenting: 1 }; // bidang yang boleh dikira (soalan belum ada karangan) · 22 Dis: Reasoning = peta
     function staPanggil(cb) { var a = STA.tunggu || [], i; STA.tunggu = []; if (cb) cb(); for (i = 0; i < a.length; i++) { try { a[i](); } catch (e) {} } }
     function staLama(id) { return /_\d+$/.test(id) && !/_a[0-9a-z]+_\d+$/.test(id); } // laci lama 5 ayat ({soalanId}_{n}) · laci baru 1 ayat ({soalanId}_a{cincang})
     function staKira(paksa, cb) {
@@ -23202,7 +23251,7 @@
       tulis: 'ikut aliran WRITING sampai ke ARKED WRITING',
       pentas: 'ikut aliran SPEAKING sampai ke ARKED SPEAKING',
       reading: 'ikut aliran READING sampai ke ARKED READING',
-      reasoning: 'ikut aliran REASONING sampai ke ARKED REASONING',
+      reasoning: 'hafal peta soalan di bangunan REASONING dalam tab MUET',
       presenting: 'ikut aliran PRESENTING sampai ke ARKED PRESENTING'
     };
     // Bangunan sumber setiap bidang (tab MUET): [nama bangunan, buka]
@@ -23211,7 +23260,7 @@
       speaking: ['SPEAKING', function() { KT_UI.pt.baca = ''; bukaPentas(); }],
       reading: ['READING', function() { bukaPustaka(); }],
       pnkertas: ['LISTENING', function() { bukaPawagam(); }],
-      reasoning: ['REASONING', function() { bukaLwbB('reasoning'); }],
+      reasoning: ['REASONING', function() { var bR = el('btn-go-reasoning'); if (bR) bR.click(); }], // 22 Dis: laci peta
       presenting: ['PRESENTING', function() { bukaLwbB('presenting'); }]
     };
     // Sumber yang ditulis di APP PHONE: [laci phone, nama laci]
@@ -23277,9 +23326,10 @@
         return cskrip('kira_listening', { sasaran: sas, separuh: kv.s1, minit: PW_MINIT_PART }) + '\n' +
           (pwData ? cskrip('kira_listening_kini', { kertas: pwJm(kv.K), pk: fm, video: pwJm(kv.V), pv: fv }) : cskrip('kira_listening_jumlah', { jumlah: pwJm(n) }));
       }
+      if (k === 'reasoning') return cskrip('kira_reasoning') + '\n' + cskrip('kira_kini_reasoning', { n: n, sasaran: sas }); // 22 Dis: peta
       return cskrip('kira_bidang', { bidang: nm, game_semua: cpdGame() }) + '\n' + cskrip(g ? 'kira_kini_game' : 'kira_kini', { bidang: nm, n: n, game: g, sasaran: sas });
     }
-    function cpdAliranTeks(k) { return cskrip(k === 'vocab' ? 'aliran_vocab' : 'aliran_bidang'); }
+    function cpdAliranTeks(k) { return cskrip(k === 'vocab' ? 'aliran_vocab' : (k === 'reasoning' ? 'aliran_reasoning' : 'aliran_bidang')); }
     // ══ PERANCANG STOK (26 Nov) — dari mana stok vocab ARKED patut diambil ══
     //   Satu kumpulan kerja = CPD_STOK_SASARAN vocab baru (cukup untuk membuka kelima-lima kedai game; Jutawan perlukan 15).
     //   Peringkat yang terlalu sedikit dilangkau ke hulu supaya kerja dibuat sekali gus
@@ -24066,6 +24116,7 @@
     bukaPentas = ketatBalut(bukaPentas, function() { return 'pentas'; });
     bukaPustaka = ketatBalut(bukaPustaka, function() { return 'reading'; });
     bukaLwbB = ketatBalut(bukaLwbB, function(j) { return cpdDariLj(LJ[j] ? j : 'reasoning'); });
+    if (typeof window.bukaReasoningPeta === 'function') window.bukaReasoningPeta = ketatBalut(window.bukaReasoningPeta, function() { return 'reasoning'; }); // 22 Dis
     bukaDalamKapal = ketatBalut(bukaDalamKapal, function(l) { return l && l.id ? ketatDariLj(ljJenisKapal(l.id) || 'writing') : ''; });
     cpdPhone = ketatBalut(cpdPhone, function(laci) { return KETAT_PHONE[laci] || ''; });
     if (typeof window.startLaciWriting === 'function') window.startLaciWriting = ketatBalut(window.startLaciWriting, function(j) { return ketatDariLj(LJ[j] ? j : 'writing'); });
