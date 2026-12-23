@@ -665,6 +665,9 @@
 
   <div id="screen-play" class="screen">
     <div class="status-bar" id="play-status">—</div>
+    <div id="pk-ulang-bar" style="text-align:right;margin-bottom:4px;display:none;">
+      <button id="btn-pk-ulang" class="btn-sm" style="width:auto;padding:5px 12px;">Ulang 5x</button>
+    </div>
     <div class="counter-box" id="counter-box">
       <div class="mode-label" id="play-mode">—</div>
       <div class="side-label" id="side-label">MUKA DEPAN</div>
@@ -846,6 +849,8 @@
     var mode = '';
     var cards = [];
     var cardIndex = 0;
+    // Ulang F1/F2 Laci Fakta pokok: boleh pilih 3, 4 atau 5 kali (butang di atas skrin main). Lalai 5.
+    var pkUlang = (function () { try { var v = parseInt(localStorage.getItem('kr_pk_ulang'), 10); return (v === 3 || v === 4 || v === 5) ? v : 5; } catch (e) { return 5; } })();
     var isFlipped = false;
     var showTips = false;
     var isBusy = false;
@@ -1199,24 +1204,24 @@
           }
         }
 
-        // F1 × 5 → F2 × 5
-        for (r = 0; r < 5; r++) {
+        // F1 × pkUlang → F2 × pkUlang
+        for (r = 0; r < pkUlang; r++) {
           var cf1 = {};
           for (var kf1 in itemCards[i]) cf1[kf1] = itemCards[i][kf1];
           cf1.itemIndex = i;
           cf1.fasa = 1;
           cf1.isLastOfBaris = false;
-          cf1.isEndF1 = (r === 4); // habis F1 (untuk prefetch sahaja — JQ tidak lagi dipapar di sini)
+          cf1.isEndF1 = (r === pkUlang - 1); // habis F1 (untuk prefetch sahaja — JQ tidak lagi dipapar di sini)
           out.push(cf1);
         }
         var adaRecapBaris = !!(recapAktif && !srBebas);
-        for (r = 0; r < 5; r++) {
+        for (r = 0; r < pkUlang; r++) {
           var cf2 = {};
           for (var kf2 in itemCards[i]) cf2[kf2] = itemCards[i][kf2];
           cf2.itemIndex = i;
           cf2.fasa = 2;
           // Recap ON → SR didaftar selepas recap baris ini, bukan di sini
-          cf2.isLastOfBaris = (r === 4 && !adaRecapBaris);
+          cf2.isLastOfBaris = (r === pkUlang - 1 && !adaRecapBaris);
           cf2.isEndF1 = false;
           out.push(cf2);
         }
@@ -4750,9 +4755,9 @@
               front: (g2 && !img2) ? 'Gambar 1 digunakan sementara waktu.\nGambar 2 belum tersedia. Sila tambah melalui telefon anda.\nTekan SETERUSNYA untuk meneruskan.' : teksG }));
           }
         }
-        for (r = 0; r < 5; r++) out.push(pkSalin(kad, { fasa: 1, isLastOfBaris: false, isEndF1: r === 4 }));
-        // F2 kelima: isi ini ditanda siap (dulu: daftar SR baris)
-        for (r = 0; r < 5; r++) out.push(pkSalin(kad, { fasa: 2, isLastOfBaris: r === 4, isEndF1: false }));
+        for (r = 0; r < pkUlang; r++) out.push(pkSalin(kad, { fasa: 1, isLastOfBaris: false, isEndF1: r === pkUlang - 1 }));
+        // F2 terakhir: isi ini ditanda siap (dulu: daftar SR baris)
+        for (r = 0; r < pkUlang; r++) out.push(pkSalin(kad, { fasa: 2, isLastOfBaris: r === pkUlang - 1, isEndF1: false }));
         // RECAP ON: rantai isi 1 hingga isi ini (isi terakhir diganti oleh kad penuh)
         if (recapAktif && k >= 1 && k < M - 1) out.push(pkSalin(asas, { pkJenis: 'rantai', pkHingga: k + 1, front: '', back: '', tips: '', imageUrl: '', itemIndex: null }));
       }
@@ -4936,6 +4941,12 @@
       var c = (cards && cardIndex < cards.length) ? cards[cardIndex] : null, r;
       var bl = document.getElementById('btn-pk-lupa'), bt = document.getElementById('btn-tips');
       if (bl) bl.style.display = 'none';
+      var _pkub = document.getElementById('pk-ulang-bar');
+      if (_pkub) {
+        _pkub.style.display = (mode === 'fakta') ? 'block' : 'none';
+        var _pkbtn = document.getElementById('btn-pk-ulang');
+        if (_pkbtn) _pkbtn.textContent = 'Ulang ' + pkUlang + 'x';
+      }
       if (bt) bt.textContent = (c && c.pkNama && mode === 'fakta') ? 'Keyword' : 'Tips';
       if (c && c.pkJenis && mode === 'fakta') { pkLukisKhas(c); return; }
       r = _pkRenderAsal.apply(this, arguments);
@@ -5368,6 +5379,16 @@
       }
       showTips = false; isFlipped = !isFlipped; renderCard();
     };
+    (function () {
+      var bpu = document.getElementById('btn-pk-ulang');
+      if (!bpu) return;
+      bpu.onclick = function () {
+        pkUlang = pkUlang >= 5 ? 3 : pkUlang + 1;
+        try { localStorage.setItem('kr_pk_ulang', String(pkUlang)); } catch (e) {}
+        bpu.textContent = 'Ulang ' + pkUlang + 'x';
+        // Fakta semasa tidak berubah. Fakta seterusnya (selepas siap) guna kiraan baru.
+      };
+    })();
     document.getElementById('btn-tips').onclick = function() {
       if (!cards.length || cardIndex >= cards.length) return;
       if (cards[cardIndex].isTamat) return;
