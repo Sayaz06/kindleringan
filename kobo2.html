@@ -7,12 +7,16 @@
 <style>
   html, body { margin: 0; padding: 0; background: #fff; color: #000; }
   body { font-family: Georgia, 'Times New Roman', serif; }
-  #wrap { padding: 18px; min-height: 90vh; }
+  #wrap { padding: 16px 16px 150px; }
   #mod { font-size: 15px; font-weight: bold; text-transform: uppercase; letter-spacing: 1px; border: 2px solid #000; padding: 8px 10px; text-align: center; }
-  #sisi { font-size: 13px; text-align: center; margin: 14px 0 6px; letter-spacing: 1px; }
-  #teks { font-size: 30px; line-height: 1.5; text-align: center; font-weight: bold; margin: 14px 10px; min-height: 120px; }
-  #prog { font-size: 16px; text-align: center; margin-top: 10px; }
-  #bar { position: fixed; left: 0; right: 0; bottom: 0; font-size: 12px; font-family: monospace; color: #555; padding: 6px 10px; border-top: 1px solid #ccc; background: #fff; }
+  #sisi { font-size: 13px; text-align: center; margin: 12px 0 6px; letter-spacing: 1px; }
+  #teks { font-size: 28px; line-height: 1.5; text-align: center; font-weight: bold; margin: 12px 8px; min-height: 100px; white-space: pre-wrap; }
+  #prog { font-size: 16px; text-align: center; margin-top: 8px; }
+  #butang { position: fixed; left: 0; right: 0; bottom: 24px; padding: 0 10px; }
+  #btn-next { display: block; width: 100%; box-sizing: border-box; font-size: 22px; font-weight: bold; padding: 14px; border: 3px solid #000; background: #000; color: #fff; border-radius: 10px; margin-bottom: 8px; }
+  .baris2 { display: flex; }
+  .baris2 button { flex: 1; font-size: 16px; font-weight: bold; padding: 12px 4px; border: 2px solid #000; background: #fff; color: #000; border-radius: 8px; margin: 0 4px; }
+  #bar { position: fixed; left: 0; right: 0; bottom: 0; font-size: 11px; font-family: monospace; color: #555; padding: 4px 10px; background: #fff; }
 </style>
 </head>
 <body>
@@ -22,65 +26,69 @@
   <div id="teks">Menunggu kad dari phone...</div>
   <div id="prog"></div>
 </div>
+<div id="butang">
+  <button id="btn-next">SETERUSNYA</button>
+  <div class="baris2">
+    <button id="btn-flip">Flip</button>
+    <button id="btn-show">Show ( )</button>
+    <button id="btn-kw">Keyword</button>
+  </div>
+</div>
 <div id="bar">sedia</div>
 <script>
 (function () {
-  // ====== TETAPAN: ganti 2 nilai ini dengan nilai dari firebaseConfig index.html anda ======
-  var PROJECT = 'stress-auti-action';   // = projectId
-  var APIKEY  = 'AIzaSyAGLX_xxH_dQ06epX4XCXtuSHN0DwZFMjA';    // = apiKey
-  // UID diambil dari hujung alamat: kobo.html#UID-anda
-  var UID = (location.hash || '').replace(/^#/, '').replace(/^uid=/, '');
+  var PROJECT = 'stress-auti-action';
+  var APIKEY  = 'AIzaSyAGLX_xxH_dQ06epX4XCXtuSHN0DwZFMjA';
+  var UID = (location.hash || '').replace(/^#/, '').replace(/^uid=/, '') || 'k1';
 
   function el(id) { return document.getElementById(id); }
   function setTeks(id, t) { var e = el(id); if (e && e.getAttribute('data-v') !== t) { e.setAttribute('data-v', t); e.textContent = t; } }
   function bar(t) { var e = el('bar'); if (e) e.textContent = t; }
   function sv(f) { return (f && f.stringValue != null) ? f.stringValue : ''; }
+  function dua(n){ return (n<10?'0':'')+n; }
+  function jam(){ var d=new Date(); return dua(d.getHours())+':'+dua(d.getMinutes())+':'+dua(d.getSeconds()); }
 
   if (PROJECT === '__' + 'PROJECT__' || APIKEY === '__' + 'APIKEY__') { setTeks('teks', 'Sila isi PROJECT dan APIKEY dalam fail kobo.html'); return; }
-  if (!UID) { setTeks('teks', 'Tiada UID. Buka: kobo.html#UID-anda'); bar('tiada UID'); return; }
+
+  var baseLive = 'https://firestore.googleapis.com/v1/projects/' + PROJECT + '/databases/(default)/documents/kobo_live/' + encodeURIComponent(UID) + '?key=' + encodeURIComponent(APIKEY);
+  var baseCmd  = 'https://firestore.googleapis.com/v1/projects/' + PROJECT + '/databases/(default)/documents/kobo_cmd/' + encodeURIComponent(UID) + '?key=' + encodeURIComponent(APIKEY);
+
+  function hantarCmd(aksi) {
+    bar('hantar ' + aksi + '...');
+    var body = JSON.stringify({ fields: { aksi: { stringValue: aksi }, n: { integerValue: String(Date.now()) } } });
+    var x = new XMLHttpRequest();
+    x.open('PATCH', baseCmd, true);
+    x.setRequestHeader('Content-Type', 'application/json');
+    x.onreadystatechange = function () { if (x.readyState === 4) { bar(x.status === 200 ? (aksi + ' dihantar ' + jam()) : ('cmd status ' + x.status)); } };
+    x.onerror = function () { bar('cmd gagal sambung'); };
+    x.send(body);
+  }
+  el('btn-next').onclick = function(){ hantarCmd('next'); };
+  el('btn-flip').onclick = function(){ hantarCmd('flip'); };
+  el('btn-show').onclick = function(){ hantarCmd('show'); };
+  el('btn-kw').onclick   = function(){ hantarCmd('keyword'); };
 
   var lastAt = '';
-  var url = 'https://firestore.googleapis.com/v1/projects/' + PROJECT + '/databases/(default)/documents/kobo_live/' + encodeURIComponent(UID) + '?key=' + encodeURIComponent(APIKEY);
-
-  function dua(n) { return (n < 10 ? '0' : '') + n; }
-  function jam() { var d = new Date(); return dua(d.getHours()) + ':' + dua(d.getMinutes()) + ':' + dua(d.getSeconds()); }
-
   function poll() {
     var x = new XMLHttpRequest();
-    x.open('GET', url, true);
+    x.open('GET', baseLive, true);
     if ('timeout' in x) x.timeout = 12000;
     x.onreadystatechange = function () {
       if (x.readyState !== 4) return;
       if (x.status === 200) {
         try {
-          var d = JSON.parse(x.responseText);
-          var f = d.fields || {};
+          var d = JSON.parse(x.responseText), f = d.fields || {};
           var at = (f.at && (f.at.integerValue || f.at.doubleValue)) || '';
-          if (at !== lastAt) {
-            lastAt = at;
-            setTeks('mod', sv(f.mod) || 'Kobo Paparan');
-            setTeks('sisi', sv(f.sisi));
-            setTeks('teks', sv(f.teks) || '(kosong)');
-            setTeks('prog', sv(f.prog));
-          }
+          if (at !== lastAt) { lastAt = at; setTeks('mod', sv(f.mod) || 'Kobo Paparan'); setTeks('sisi', sv(f.sisi)); setTeks('teks', sv(f.teks) || '(kosong)'); setTeks('prog', sv(f.prog)); }
           bar('OK ' + jam());
         } catch (e) { bar('ralat baca ' + jam()); }
-      } else if (x.status === 404) {
-        setTeks('teks', 'Belum ada kad. Tekan Seterusnya di phone (Mod Kobo ON).');
-        bar('menunggu ' + jam());
-      } else if (x.status === 403) {
-        setTeks('teks', 'Akses ditolak (403). Semak peraturan Firestore untuk kobo_live.');
-        bar('403 ' + jam());
-      } else {
-        bar('status ' + x.status + ' ' + jam());
-      }
+      } else if (x.status === 404) { setTeks('teks', 'Belum ada kad. Di phone: Mod Kobo ON, tekan satu fakta.'); bar('menunggu ' + jam()); }
+      else { bar('status ' + x.status + ' ' + jam()); }
     };
     x.onerror = function () { bar('gagal sambung ' + jam()); };
-    if ('ontimeout' in x) x.ontimeout = function () { bar('timeout ' + jam()); };
     x.send();
   }
-  poll();
-  setInterval(poll, 1500);
+  poll(); setInterval(poll, 1500);
 })();
 window.onerror = function (m) { var e = document.getElementById('bar'); if (e) e.textContent = 'RALAT JS: ' + m; return false; };
 </script>
