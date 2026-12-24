@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ujian Kobo</title>
+<style>
+  body { font-family: monospace; font-size: 18px; line-height: 1.5; padding: 14px; color: #000; background: #fff; }
+  h3 { margin: 0 0 10px; }
+  .row { margin: 10px 0; border-bottom: 1px solid #ccc; padding-bottom: 6px; }
+  .ok { font-weight: bold; }
+  .no { font-weight: bold; text-decoration: underline; }
+</style>
+</head>
+<body>
+<h3>Ujian Pelayar Kobo</h3>
+<div id="out">Menguji...</div>
+<script>
+(function () {
+  var out = document.getElementById('out');
+  out.innerHTML = '';
+  function baris(label, nilai, ok) {
+    var d = document.createElement('div');
+    d.className = 'row';
+    d.innerHTML = label + ': <span class="' + (ok ? 'ok' : 'no') + '">' + nilai + '</span>';
+    out.appendChild(d);
+    return d;
+  }
+  function ada(x) { return (typeof x !== 'undefined') ? 'ADA' : 'TIADA'; }
+
+  var ua = (navigator.userAgent || '?');
+  ua = ua.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  baris('Pelayar', ua, true);
+  baris('Promise', ada(typeof Promise !== 'undefined' ? 1 : undefined), typeof Promise !== 'undefined');
+  baris('XMLHttpRequest', ada(typeof XMLHttpRequest !== 'undefined' ? 1 : undefined), typeof XMLHttpRequest !== 'undefined');
+  baris('fetch', ada(typeof fetch !== 'undefined' ? 1 : undefined), typeof fetch !== 'undefined');
+  baris('JSON', ada(typeof JSON !== 'undefined' ? 1 : undefined), typeof JSON !== 'undefined');
+  baris('IndexedDB', ada(typeof indexedDB !== 'undefined' ? 1 : undefined), typeof indexedDB !== 'undefined');
+  baris('localStorage', (function () { try { localStorage.setItem('_t', '1'); localStorage.removeItem('_t'); return 'OK'; } catch (e) { return 'TIADA'; } })(), true);
+
+  function ujiSambung(nama, url) {
+    var d = baris(nama, 'menguji...', true);
+    try {
+      var x = new XMLHttpRequest();
+      x.open('GET', url, true);
+      if ('timeout' in x) x.timeout = 15000;
+      x.onreadystatechange = function () {
+        if (x.readyState === 4) {
+          var sampai = x.status > 0;
+          d.innerHTML = nama + ': <span class="' + (sampai ? 'ok' : 'no') + '">' +
+            (sampai ? ('SAMPAI (status ' + x.status + ')') : 'GAGAL SAMBUNG (status 0)') + '</span>';
+        }
+      };
+      x.onerror = function () { d.innerHTML = nama + ': <span class="no">GAGAL (onerror)</span>'; };
+      if ('ontimeout' in x) x.ontimeout = function () { d.innerHTML = nama + ': <span class="no">TIMEOUT</span>'; };
+      x.send();
+    } catch (e) {
+      d.innerHTML = nama + ': <span class="no">RALAT ' + e + '</span>';
+    }
+  }
+  // Uji sama ada Kobo boleh capai server Google (Firestore REST). Projek 'x' palsu -> jangka 400/403/404.
+  ujiSambung('Capai Google Firestore', 'https://firestore.googleapis.com/v1/projects/x/databases/(default)/documents/x');
+})();
+window.onerror = function (m) {
+  var d = document.createElement('div');
+  d.className = 'row';
+  d.innerHTML = '<span class="no">RALAT JS: ' + m + '</span>';
+  (document.body || document.documentElement).appendChild(d);
+  return false;
+};
+</script>
+</body>
+</html>
