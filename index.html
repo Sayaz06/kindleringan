@@ -25602,7 +25602,7 @@
           lastKey = '';
           try { window.koboTulis(); } catch (e) {}
           var pangkal = location.href.replace(/[#?].*$/, '').replace(/[^/]*$/, '');
-          prompt('Mod Kobo ON. Salin alamat ini, buka di Kobo:', pangkal + 'kobo2.html#' + uid);
+          alert('Mod Kobo ON. Di Kobo, buka:\n' + pangkal + 'kobo2.html#k1');
         }
       };
       function sedia() { (document.body || document.documentElement).appendChild(btn); }
@@ -25616,7 +25616,7 @@
         if (key === lastKey) return;
         lastKey = key;
         try {
-          db.collection('kobo_live').doc(currentUser.uid).set({ mod: mod, sisi: sisi, teks: teks, prog: prog, at: Date.now() })['catch'](function () {});
+          db.collection('kobo_live').doc('k1').set({ mod: mod, sisi: sisi, teks: teks, prog: prog, at: Date.now() })['catch'](function () {});
         } catch (e) {}
       };
       if (typeof renderCard === 'function') {
