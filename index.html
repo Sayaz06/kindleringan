@@ -10,30 +10,6 @@
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
   <link rel="apple-touch-icon" href="icon-192.png">
   <script>
-    // DIAGNOSTIK KOBO (buang bila dah selesai): papar ralat JS + maklumat pelayar atas skrin
-    (function () {
-      function papar(msg) {
-        var d = document.getElementById('kobo-diag');
-        if (!d) {
-          d = document.createElement('div');
-          d.id = 'kobo-diag';
-          d.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:2147483647;background:#000;color:#fff;font:12px monospace;line-height:1.4;padding:8px;white-space:pre-wrap;max-height:60%;overflow:auto;';
-          var pasang = function () { (document.body || document.documentElement).appendChild(d); };
-          if (document.body) pasang(); else if (window.addEventListener) window.addEventListener('DOMContentLoaded', pasang);
-        }
-        d.appendChild(document.createTextNode(msg + '\n'));
-      }
-      window.__koboDiag = papar;
-      window.onerror = function (m, src, line) { papar('RALAT: ' + m + '  [' + (src || '') + ':' + (line || '?') + ']'); return false; };
-      if (window.addEventListener) window.addEventListener('error', function (e) { if (e && e.message) papar('ERR: ' + e.message); }, true);
-      function lapor() {
-        papar('Pelayar: ' + (navigator.userAgent || '?'));
-        papar('Firebase SDK: ' + (typeof firebase !== 'undefined' ? 'OK dimuat' : 'GAGAL DIMUAT'));
-        papar('localStorage: ' + (function () { try { localStorage.setItem('_kt', '1'); localStorage.removeItem('_kt'); return 'OK'; } catch (e) { return 'TIADA'; } })());
-      }
-      if (window.addEventListener) window.addEventListener('DOMContentLoaded', lapor);
-      else window.onload = lapor;
-    })();
     // Kindle lama tiada service worker → dilangkau tanpa ralat
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', function() { navigator.serviceWorker.register('sw.js')['catch'](function() {}); });
@@ -844,9 +820,9 @@
   <!-- ══ BUTTON JENIS SETERUSNYA ══ -->
   <button id="btn-jenis-seterusnya-float"></button>
 
-  <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
+  <script src="firebase-app.js"></script>
+  <script src="firebase-auth.js"></script>
+  <script src="firebase-firestore.js"></script>
 
   <script>
     var firebaseConfig = {
