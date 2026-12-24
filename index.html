@@ -25585,7 +25585,7 @@
       var lastKey = '';
       var btn = document.createElement('button');
       btn.id = 'btn-kobo-mod';
-      btn.style.cssText = 'position:fixed;right:8px;bottom:118px;z-index:99999;padding:8px 12px;font-size:13px;font-weight:bold;border:2px solid #000;border-radius:8px;';
+      btn.style.cssText = 'position:fixed;right:8px;bottom:170px;z-index:2147483647;padding:10px 14px;font-size:14px;font-weight:bold;border:2px solid #000;border-radius:8px;';
       function papar() {
         btn.textContent = 'Kobo: ' + (koboMod ? 'ON' : 'off');
         btn.style.background = koboMod ? '#000' : '#fff';
@@ -25602,7 +25602,7 @@
           lastKey = '';
           try { window.koboTulis(); } catch (e) {}
           var pangkal = location.href.replace(/[#?].*$/, '').replace(/[^/]*$/, '');
-          alert('Mod Kobo ON.\n\nDi Kobo, buka alamat ini:\n' + pangkal + 'kobo.html#' + uid);
+          prompt('Mod Kobo ON. Salin alamat ini, buka di Kobo:', pangkal + 'kobo2.html#' + uid);
         }
       };
       function sedia() { (document.body || document.documentElement).appendChild(btn); }
@@ -25629,6 +25629,5 @@
       }
     })();
   </script>
-</body>
-
+</body>  
 </html>
