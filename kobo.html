@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kobo Paparan Hafalan</title>
+<style>
+  html, body { margin: 0; padding: 0; background: #fff; color: #000; }
+  body { font-family: Georgia, 'Times New Roman', serif; }
+  #wrap { padding: 18px; min-height: 90vh; }
+  #mod { font-size: 15px; font-weight: bold; text-transform: uppercase; letter-spacing: 1px; border: 2px solid #000; padding: 8px 10px; text-align: center; }
+  #sisi { font-size: 13px; text-align: center; margin: 14px 0 6px; letter-spacing: 1px; }
+  #teks { font-size: 30px; line-height: 1.5; text-align: center; font-weight: bold; margin: 14px 10px; min-height: 120px; }
+  #prog { font-size: 16px; text-align: center; margin-top: 10px; }
+  #bar { position: fixed; left: 0; right: 0; bottom: 0; font-size: 12px; font-family: monospace; color: #555; padding: 6px 10px; border-top: 1px solid #ccc; background: #fff; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="mod">Kobo Paparan</div>
+  <div id="sisi"></div>
+  <div id="teks">Menunggu kad dari phone...</div>
+  <div id="prog"></div>
+</div>
+<div id="bar">sedia</div>
+<script>
+(function () {
+  // ====== TETAPAN: ganti 2 nilai ini dengan nilai dari firebaseConfig index.html anda ======
+  var PROJECT = '__PROJECT__';   // = projectId
+  var APIKEY  = '__APIKEY__';    // = apiKey
+  // UID diambil dari hujung alamat: kobo.html#UID-anda
+  var UID = (location.hash || '').replace(/^#/, '').replace(/^uid=/, '');
+
+  function el(id) { return document.getElementById(id); }
+  function setTeks(id, t) { var e = el(id); if (e && e.getAttribute('data-v') !== t) { e.setAttribute('data-v', t); e.textContent = t; } }
+  function bar(t) { var e = el('bar'); if (e) e.textContent = t; }
+  function sv(f) { return (f && f.stringValue != null) ? f.stringValue : ''; }
+
+  if (PROJECT === '__' + 'PROJECT__' || APIKEY === '__' + 'APIKEY__') { setTeks('teks', 'Sila isi PROJECT dan APIKEY dalam fail kobo.html'); return; }
+  if (!UID) { setTeks('teks', 'Tiada UID. Buka: kobo.html#UID-anda'); bar('tiada UID'); return; }
+
+  var lastAt = '';
+  var url = 'https://firestore.googleapis.com/v1/projects/' + PROJECT + '/databases/(default)/documents/kobo_live/' + encodeURIComponent(UID) + '?key=' + encodeURIComponent(APIKEY);
+
+  function dua(n) { return (n < 10 ? '0' : '') + n; }
+  function jam() { var d = new Date(); return dua(d.getHours()) + ':' + dua(d.getMinutes()) + ':' + dua(d.getSeconds()); }
+
+  function poll() {
+    var x = new XMLHttpRequest();
+    x.open('GET', url, true);
+    if ('timeout' in x) x.timeout = 12000;
+    x.onreadystatechange = function () {
+      if (x.readyState !== 4) return;
+      if (x.status === 200) {
+        try {
+          var d = JSON.parse(x.responseText);
+          var f = d.fields || {};
+          var at = (f.at && (f.at.integerValue || f.at.doubleValue)) || '';
+          if (at !== lastAt) {
+            lastAt = at;
+            setTeks('mod', sv(f.mod) || 'Kobo Paparan');
+            setTeks('sisi', sv(f.sisi));
+            setTeks('teks', sv(f.teks) || '(kosong)');
+            setTeks('prog', sv(f.prog));
+          }
+          bar('OK ' + jam());
+        } catch (e) { bar('ralat baca ' + jam()); }
+      } else if (x.status === 404) {
+        setTeks('teks', 'Belum ada kad. Tekan Seterusnya di phone (Mod Kobo ON).');
+        bar('menunggu ' + jam());
+      } else if (x.status === 403) {
+        setTeks('teks', 'Akses ditolak (403). Semak peraturan Firestore untuk kobo_live.');
+        bar('403 ' + jam());
+      } else {
+        bar('status ' + x.status + ' ' + jam());
+      }
+    };
+    x.onerror = function () { bar('gagal sambung ' + jam()); };
+    if ('ontimeout' in x) x.ontimeout = function () { bar('timeout ' + jam()); };
+    x.send();
+  }
+  poll();
+  setInterval(poll, 1500);
+})();
+window.onerror = function (m) { var e = document.getElementById('bar'); if (e) e.textContent = 'RALAT JS: ' + m; return false; };
+</script>
+</body>
+</html>
