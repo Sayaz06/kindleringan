@@ -6598,16 +6598,8 @@
 
         window._azanInit(user.uid);
         if (window._loadManualLockState) window._loadManualLockState();
-        // Laci Bahasa: dengar ringkasan MS dari phone
-        if (_bmsUnsub) { _bmsUnsub(); _bmsUnsub = null; }
-        _bmsUnsub = kol('coach').doc('bahasa_ms_meta').onSnapshot(function(snap) {
-          if (snap.exists) {
-            var d = snap.data();
-            BHSA.msSiap = d.msSiap || 0;
-            BHSA.msHafal = d.msHafal || 0;
-            BHSA.tsMula = d.tsMula || 0;
-          }
-        });
+        // Laci Bahasa: dengar ringkasan MS dari phone (fungsi dalam IIFE)
+        if (window._muatBahasaMeta) window._muatBahasaMeta();
         // Load state button jenis seterusnya selepas collections diload
         loadCollections(function() {
           loadJenisState();
@@ -11365,10 +11357,22 @@
     // ══ KUNCI LACI BAHASA (26 Dis): phone tulis ringkasan MS → Kindle baca & kunci ══
     var BHSA = { msSiap: 0, msHafal: 0, tsMula: 0, tundaSmp: 0 };
     var _bmsUnsub = null;
+    window._muatBahasaMeta = function() {
+      if (_bmsUnsub) { _bmsUnsub(); _bmsUnsub = null; }
+      _bmsUnsub = kol('coach').doc('bahasa_ms_meta').onSnapshot(function(snap) {
+        if (snap.exists) {
+          var d = snap.data();
+          BHSA.msSiap = d.msSiap || 0;
+          BHSA.msHafal = d.msHafal || 0;
+          BHSA.tsMula = d.tsMula || 0;
+        }
+      });
+    };
 
     function coachTarikh(d) { return d.getFullYear() + '-' + coachDua(d.getMonth() + 1) + '-' + coachDua(d.getDate()); }
     function coachHariId() { var d = new Date(); if (d.getHours() < 4) d.setDate(d.getDate() - 1); return coachTarikh(d); }
     function coachSemalamId(id) {
+
       var p = id.split('-'), d = new Date(+p[0], +p[1] - 1, +p[2]);
       d.setDate(d.getDate() - 1);
       return coachTarikh(d);
