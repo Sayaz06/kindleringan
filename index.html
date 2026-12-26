@@ -21841,56 +21841,13 @@
     setInterval(function() { if (document.querySelector('.screen.active .mw-bar, .screen.active .gc-bar')) mwLukis(); }, 1000);
     (function() {
       var t = document.querySelectorAll('.gm-tab'), i, b, s, bar, x;
-      var TAB_EN = { pos: 'HARBOUR', kl: 'KILANG', mini: 'ARCADE', kd: 'SHOP', ts: 'TASKS', muet: 'MUET', lc: 'DRAWER', atur: 'RULES' };
+      var TAB_URUT = [['ts', 'TASKS'], ['muet', 'MUET'], ['kl', 'KILANG'], ['lc', 'DRAWER'], ['pos', 'HARBOUR'], ['mini', 'ARCADE'], ['kd', 'SHOP']];
       for (i = 0; i < t.length; i++) {
-        x = t[i].querySelector('[data-gm-tab="mx"]');
-        if (x) x.parentNode.removeChild(x);
-        x = t[i].querySelector('[data-gm-tab="menu"]');
-        if (x) x.parentNode.removeChild(x);
-        x = t[i].querySelector('[data-gm-tab="mini"]');
-        if (x) x.textContent = 'ARKED';
-        if (!t[i].querySelector('[data-gm-tab="kd"]')) {
+        while (t[i].firstChild) t[i].removeChild(t[i].firstChild);
+        for (var nt = 0; nt < TAB_URUT.length; nt++) {
           b = document.createElement('button');
-          b.type = 'button'; b.setAttribute('data-gm-tab', 'kd'); b.textContent = 'KEDAI';
+          b.type = 'button'; b.setAttribute('data-gm-tab', TAB_URUT[nt][0]); b.textContent = TAB_URUT[nt][1];
           t[i].appendChild(b);
-        }
-        // Tab USAHA (dulu TAMAN SIHAT, selepas KEDAI): semua bangunan tugas — GYM, TAMAN, MAKMAL, NUTRISI, BILIK TIDUR, SURAU, PAWAGAM
-        if (!t[i].querySelector('[data-gm-tab="ts"]')) {
-          b = document.createElement('button');
-          b.type = 'button'; b.setAttribute('data-gm-tab', 'ts'); b.textContent = 'USAHA';
-          t[i].appendChild(b);
-        }
-        // Tab LACI (17 Nov) selepas USAHA
-        if (!t[i].querySelector('[data-gm-tab="lc"]')) {
-          b = document.createElement('button');
-          b.type = 'button'; b.setAttribute('data-gm-tab', 'lc'); b.textContent = 'LACI';
-          t[i].appendChild(b);
-        }
-        // Tab USAHA lama (kawasan SURAU + PAWAGAM) dibuang — bangunannya kini dalam tab USAHA di atas
-        x = t[i].querySelector('[data-gm-tab="us"]');
-        if (x) x.parentNode.removeChild(x);
-        // 18 Nov: tab MUET (4 bangunan English) terus selepas TASKS
-        if (!t[i].querySelector('[data-gm-tab="muet"]')) {
-          b = document.createElement('button');
-          b.type = 'button'; b.setAttribute('data-gm-tab', 'muet'); b.textContent = 'MUET';
-          x = t[i].querySelector('[data-gm-tab="ts"]');
-          t[i].insertBefore(b, x ? x.nextSibling : null);
-        }
-        // 21 Nov: tab KILANG terus selepas HARBOUR
-        if (!t[i].querySelector('[data-gm-tab="kl"]')) {
-          b = document.createElement('button');
-          b.type = 'button'; b.setAttribute('data-gm-tab', 'kl'); b.textContent = 'KILANG';
-          x = t[i].querySelector('[data-gm-tab="pos"]');
-          t[i].insertBefore(b, x ? x.nextSibling : t[i].firstChild);
-        }
-        // 18 Nov: PERATURAN (RULES) bukan lagi tab — kini butang di bar atas, kiri PROFIL
-        x = t[i].querySelector('[data-gm-tab="atur"]');
-        if (x) x.parentNode.removeChild(x);
-        // 17 Nov: nama tab dalam Bahasa Inggeris (pendek, muat satu baris)
-        x = t[i].querySelectorAll('[data-gm-tab]');
-        for (var nt = 0; nt < x.length; nt++) {
-          var kt = x[nt].getAttribute('data-gm-tab');
-          if (TAB_EN[kt]) x[nt].textContent = TAB_EN[kt];
         }
         s = t[i].parentNode;
         if (s.querySelector('.mw-bar')) continue;
@@ -22428,7 +22385,20 @@
       return n;
     }
     function arkAktif() { return el('screen-mini').className.indexOf('active') !== -1; }
-    function arkLukisTitik() { rdMuat(); arkModLukis(); if (!arkHal) { hlTitik('ark-titik', ARK_BID.length, arkBi); return; } hlTitik('ark-titik', ARK_HAL.length - 1, arkHal - 1, [arkPerlu('pawagam'), arkPerlu('tulis'), rdPerlu(), arkPerlu('pentas')]); }
+    function arkLukisTitik() {
+      var ai, ah;
+      rdMuat(); arkModLukis();
+      if (!arkHal) {
+        ah = '<div style="display:table;width:100%;table-layout:fixed;"><div style="display:table-row;">';
+        for (ai = 0; ai < ARK_BID_NAMA.length; ai++) {
+          ah += '<div style="display:table-cell;padding:0 1px;"><button type="button" data-hl="' + ai + '" style="display:block;width:100%;padding:4px 1px;border:2px solid #000;border-radius:5px;font-weight:bold;font-size:0.55rem;font-family:inherit;' + (ai === arkBi ? 'background:#000;color:#fff;' : 'background:#fff;color:#000;') + '">' + (ai === 0 ? 'VOCAB' : ARK_BID_NAMA[ai]) + '</button></div>';
+        }
+        ah += '</div></div>';
+        el('ark-titik').innerHTML = ah;
+        return;
+      }
+      hlTitik('ark-titik', ARK_HAL.length - 1, arkHal - 1, [arkPerlu('pawagam'), arkPerlu('tulis'), rdPerlu(), arkPerlu('pentas')]);
+    }
     function arkLukis() {
       var p = ARK_HAL[arkHal], box = el('ark-hal-' + arkHal), h = '', n;
       arkLukisTitik();
@@ -22823,9 +22793,18 @@
       if (gbHal !== h) tambatIdx = -1; gbHal = h; bukaBank(false);
     };
     function gbTitik() {
-      hlTitik('gb-titik', GB_HAL.length, gbHal);
+      var GB_URUT = [0, 1, 4, 5, 6, 2, 3];
+      var GB_NM = ['VOCAB', 'WRITING', 'SPEAKING', 'READING', 'LISTENING', 'REASONING', 'PRESENTING'];
+      var gbi, gu, gn, gh = '<div style="display:table;width:100%;table-layout:fixed;"><div style="display:table-row;">';
+      for (gbi = 0; gbi < GB_URUT.length; gbi++) {
+        gu = GB_URUT[gbi];
+        gn = gu === 0 ? (S.srB || []).length : ((S.srK || {})[gu] || []).length;
+        gh += '<div style="display:table-cell;padding:0 1px;"><button type="button" data-hl="' + gu + '" style="display:block;width:100%;padding:4px 1px;border:2px solid #000;border-radius:5px;font-weight:bold;font-size:0.55rem;font-family:inherit;' + (gu === gbHal ? 'background:#000;color:#fff;' : 'background:#fff;color:#000;') + '">' + GB_NM[gbi] + (gn ? ' ' + gn : '') + '</button></div>';
+      }
+      gh += '</div></div><div style="font-size:0.75rem;margin:2px 0 4px;text-align:center;">Nombor pada butang = kapal yang menunggu di dermaga.</div>';
+      el('gb-titik').innerHTML = gh;
       el('screen-gbank').querySelector('.gm-alat-tajuk').textContent = GB_HAL[gbHal];
-      if (gbAdaBaca()) lwbS(GB_JENIS[gbHal]).dimuat = false; // muat semula karangan dari app phone
+      if (gbAdaBaca()) lwbS(GB_JENIS[gbHal]).dimuat = false;
       gbBacaLukis();
     }
     function gbPergi(i) {
@@ -23006,9 +22985,11 @@
       }).catch(function(e) { KL.data[j] = []; KL.muat = ''; KL.mesej = 'Gagal memuat: ' + ((e && e.message) || e); klLukis(); });
     }
     function klLukis() {
-      var B = KL_HAL[KL.hal], j = klJ(), h = '', i, a, ti = '', BT = 'padding:6px 8px;font-size:0.85rem;font-weight:bold;border:2px solid #000;border-radius:6px;font-family:inherit;width:100%;';
+      var B = KL_HAL[KL.hal], j = klJ(), h = '', i, a, ti, u, KL_URUT = [0, 1, 2, 3, 5], BT = 'padding:6px 8px;font-size:0.85rem;font-weight:bold;border:2px solid #000;border-radius:6px;font-family:inherit;width:100%;';
       if (!el('screen-kilang')) return;
-      for (i = 0; i < KL_HAL.length; i++) ti += '<button type="button" class="hlt' + (i === KL.hal ? ' on' : '') + '" data-hl="' + i + '"><span></span></button>';
+      ti = '<div style="display:table;width:100%;table-layout:fixed;"><div style="display:table-row;">';
+      for (i = 0; i < KL_URUT.length; i++) { u = KL_URUT[i]; ti += '<div style="display:table-cell;padding:0 1px;"><button type="button" data-hl="' + u + '" style="display:block;width:100%;padding:5px 1px;border:2px solid #000;border-radius:5px;font-weight:bold;font-size:0.6rem;font-family:inherit;' + (u === KL.hal ? 'background:#000;color:#fff;' : 'background:#fff;color:#000;') + '">' + KL_HAL[u][0] + '</button></div>'; }
+      ti += '</div></div>';
       el('kl-titik').innerHTML = ti;
       h += '<div style="font-weight:bold;font-size:1.15rem;">KILANG ' + B[0] + '</div>';
       h += '<div style="font-size:0.85rem;margin:2px 0 6px;">Setiap bahan sudah dipecah menjadi <b>ayat</b>. Terjemah setiap ayat ke Bahasa Melayu dan tekan <b>SIMPAN</b>. Setiap ayat yang disimpan menjadi satu laci di <b>LACI ' + B[0] + '</b>.</div>';
@@ -23184,6 +23165,7 @@
     //   HARBOUR = kapal menunggu · KILANG = bahan belum habis diterjemah · ARCADE = vocab belum SR · TASKS = bangunan belum siap hari ini
     //   MUET = bahan app phone belum SUDAH BACA · DRAWER = laci belum SR
     var STA_TAB = { pos: 'HARBOUR', kl: 'KILANG', mini: 'ARCADE', kd: 'SHOP', ts: 'TASKS', muet: 'MUET', lc: 'DRAWER' };
+    var STA_STEP = { ts: 1, muet: 2, kl: 3, lc: 4, pos: 5, mini: 6, kd: 7 };
     function staTugas() {
       var b = ['gym', 'taman', 'makmal', 'nutrisi', 'tidur'], n = 0, i, j, t, ada, q;
       try {
@@ -23204,7 +23186,8 @@
         k = t[i].getAttribute('data-gm-tab');
         if (!STA_TAB[k]) continue;
         v = k === 'pos' ? STA.jP : k === 'kl' ? STA.jK : k === 'mini' ? STA.jA : k === 'lc' ? STA.jL : k === 'muet' ? STA.jM : k === 'ts' ? staTugas() : '-';
-        t[i].innerHTML = '<span style="display:block;letter-spacing:-0.5px;">' + STA_TAB[k] + '</span>' +
+        t[i].innerHTML = '<span style="display:block;font-size:0.5rem;letter-spacing:0;">STEP ' + STA_STEP[k] + '</span>' +
+          '<span style="display:block;letter-spacing:-0.5px;">' + STA_TAB[k] + '</span>' +
           '<span style="display:block;border-top:1px solid;margin-top:3px;padding-top:2px;font-size:0.8rem;">' + (v || (v === '-' ? '-' : 0)) + '</span>';
       }
     }
@@ -23824,7 +23807,7 @@
       if (!sc || sc.className.indexOf('active') < 0) return;
       if (id === 'screen-play') { if (!LJ[bahasaSumber]) CPD.laciAktif = ''; else if (Date.now() - CPD.laciAt < 4000) CPD.laciAktif = CPD.laci; else if (CPD.idAkhir !== 'screen-play') CPD.laciAktif = ''; }
       else CPD.laciAktif = '';
-      if (baru && CPD.idAkhir !== id) CPD.hal[id] = 0;
+      if (CPD.idAkhir !== id) { CPD.hal[id] = 0; delete CPD.tutup[id]; }
       CPD.idAkhir = id;
       if (lama && lama.parentNode) lama.parentNode.removeChild(lama);
       if (!currentUser) return;
@@ -23834,7 +23817,7 @@
       if (!B.length) return;
       sig = cpdSig(K); if (CPD.sig[id] !== sig) { CPD.sig[id] = sig; CPD.hal[id] = 0; } // page dalam bangunan bertukar → mula babak 1
       idx = Math.max(0, Math.min(CPD.hal[id] || 0, B.length - 1)); CPD.hal[id] = idx;
-      T = cpdTapis(B[idx], K); tutup = !!CPD.tutup[id]; // 25 Nov: butang ke page yang sedang dibuka dibuang
+      T = cpdTapis(B[idx], K); tutup = CPD.tutup[id] !== false; // Coach tertutup secara lalai
       BT = 'padding:4px 9px;margin:4px 4px 0 0;font-family:inherit;font-size:0.85rem;font-weight:bold;border:2px solid #000;border-radius:10px;';
       CPD.btn = T.b;
       h = '<div style="overflow:hidden;"><span style="background:#000;color:#fff;font-weight:bold;font-size:0.8rem;padding:1px 7px;border-radius:5px;">COACH</span>' +
@@ -23856,10 +23839,11 @@
         while (t && t !== box && !(t.getAttribute && t.getAttribute('data-cpd'))) t = t.parentNode;
         if (!t || t === box) return;
         v = t.getAttribute('data-cpd');
-        if (v === 'tutup') { CPD.tutup[id] = !CPD.tutup[id]; cpdLukis(id, false); return; }
+        if (v === 'tutup') { CPD.tutup[id] = CPD.tutup[id] === false; cpdLukis(id, false); return; }
         if (v === 'lagi') { CPD.hal[id] = idx + 1; cpdLukis(id, false); return; }
         if (v === 'balik') { CPD.hal[id] = idx - 1; cpdLukis(id, false); return; }
         if (CPD.btn[+v]) CPD.btn[+v][1]();
+
       };
       sauh = CPD_LETAK[id] ? el(CPD_LETAK[id]) : null;
       if (!sauh && id === 'screen-gbank-laci') sauh = sc.querySelector('.kp-laut');
