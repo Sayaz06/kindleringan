@@ -6598,6 +6598,16 @@
 
         window._azanInit(user.uid);
         if (window._loadManualLockState) window._loadManualLockState();
+        // Laci Bahasa: dengar ringkasan MS dari phone
+        if (_bmsUnsub) { _bmsUnsub(); _bmsUnsub = null; }
+        _bmsUnsub = kol('coach').doc('bahasa_ms_meta').onSnapshot(function(snap) {
+          if (snap.exists) {
+            var d = snap.data();
+            BHSA.msSiap = d.msSiap || 0;
+            BHSA.msHafal = d.msHafal || 0;
+            BHSA.tsMula = d.tsMula || 0;
+          }
+        });
         // Load state button jenis seterusnya selepas collections diload
         loadCollections(function() {
           loadJenisState();
@@ -11352,6 +11362,9 @@
     var COACH_HAD_MATAHARI_PAGI = 11 * 60;
     var COACH_TETINGKAP = { air: 30, matahari: 30, fokus: 90, petang: 120, senaman: 60, malap: 30, tidur: 240 };
     var coachHariData = { id: '', hari: {}, semalam: {} };
+    // ══ KUNCI LACI BAHASA (26 Dis): phone tulis ringkasan MS → Kindle baca & kunci ══
+    var BHSA = { msSiap: 0, msHafal: 0, tsMula: 0, tundaSmp: 0 };
+    var _bmsUnsub = null;
 
     function coachTarikh(d) { return d.getFullYear() + '-' + coachDua(d.getMonth() + 1) + '-' + coachDua(d.getDate()); }
     function coachHariId() { var d = new Date(); if (d.getHours() < 4) d.setDate(d.getDate() - 1); return coachTarikh(d); }
@@ -17839,6 +17852,8 @@
     // Kawasan dikunci KUNCI AIR: semua bangunan (kecuali MAKMAL), laci, game, arked, harbour, kedai, MUET.
     //   Kunci hanya bila pengguna dari LUAR (Tasks / Menu / Coach / Makmal…) cuba masuk — yang sedang di dalam TIDAK dikeluarkan.
     var AIR_SKRIN_KUNCI = /^screen-(play|soalan-fakta|game|gp-|mm|dr|bs|cx|gsr|mini|jw-|mx|kd|lc|us|surau|pawagam|pentas|pustaka|tulis|pn-nota|gym|taman|bilik|hj|bp|ul-|gb|tpl|kilang|lwbb|lpf)/;
+    // Kawasan dikunci LACI BAHASA: semua bangunan KECUALI Laci Bahasa (gbank, gbank-laci, lwbb, gb-kapal)
+    var BAHASA_SKRIN_KUNCI = /^screen-(play|soalan-fakta|game|gp-|mm|dr|bs|cx|gsr|mini|jw-|mx|kd|lc|us|surau|pawagam|pentas|pustaka|tulis|pn-nota|gym|taman|bilik|hj|bp|ul-|tpl|kilang|lpf)/;
     // 20 Nov: POPUP dulu di skrin semasa → tekan OK, MINUM SEKARANG → baru pergi ke MAKMAL
     function coachAirKeMakmal(ak) { setTimeout(function() { coachAirPopup('Minta maaf, ' + coachAirMesej(ak), '', '', '', function() { makmalUI.pesan = coachAirMesej(ak); bukaMakmal(); }); }, 0); }
     // ══ KUNCI SOLAT (18 Nov): sudah masuk waktu (azan) tetapi solat waktu itu belum ditanda SUDAH di SURAU → semua dikunci macam KUNCI AIR (Surau sahaja dibuka) ══
@@ -17891,16 +17906,52 @@
       el('air-popup-ok').textContent = butang || 'OK, MINUM SEKARANG';
       p.style.display = 'block';
     }
+    // ══ KUNCI LACI BAHASA: Syarat 1 = 10 MS/hari kumulatif · Syarat 2 = hafal 1 MS dalam SR ══
+    function coachBahasaKunci() {
+      if (!BHSA.tsMula) return null;
+      var now = Date.now();
+      if (BHSA.tundaSmp && now < BHSA.tundaSmp) return null;
+      var hariMs = 24 * 60 * 60 * 1000;
+      var hari = Math.floor((now - BHSA.tsMula) / hariMs) + 1;
+      var sasaran = hari * 10;
+      var sebab = [];
+      if (BHSA.msSiap < sasaran) {
+        sebab.push('MS siap: ' + BHSA.msSiap + ' daripada ' + sasaran + ' (hari ke-' + hari + ', sasaran +10 setiap hari)');
+      }
+      if (BHSA.msHafal < 1) {
+        sebab.push('Belum hafal sekurang-kurangnya 1 muka surat kata kerja dalam Laci Bahasa');
+      }
+      if (!sebab.length) return null;
+      return { sebab: sebab };
+    }
+    function coachBahasaKeKunci(bk) {
+      var teks = 'DIKUNCI. Pergi ke Laci Bahasa untuk penuhi syarat berikut:';
+      for (var i = 0; i < bk.sebab.length; i++) {
+        teks += '\n\n' + (i + 1) + '. ' + bk.sebab[i];
+      }
+      var tip = 'Buka muka surat baru di app phone (tambah 10 MS setiap hari, siapkan sampai tips). Untuk hafalan, ulang kaji laci dalam Laci Bahasa Kindle.';
+      setTimeout(function() {
+        coachAirPopup(teks, 'KUNCI LACI BAHASA', tip, 'TUNDA 5 MINIT', function() {
+          BHSA.tundaSmp = Date.now() + 5 * 60 * 1000;
+        });
+      }, 0);
+    }
     window.supHalang = function(id) {
-      var ak, sk, a = document.querySelector('.screen.active'), dari = a ? a.id : '';
+      var ak, sk, bk, a = document.querySelector('.screen.active'), dari = a ? a.id : '';
       // Kunci AIR/SOLAT — Makmal & Surau terbuka; Nutrisi/Suplemen terbuka (suplemen sistem berasingan)
       if (AIR_SKRIN_KUNCI.test(id || '') && !AIR_SKRIN_KUNCI.test(dari)) {
         sk = coachSolatKunci();
         if (sk) { if (!/^screen-surau/.test(id)) { coachKeKunci({ solat: sk }); return true; } }
         else if ((ak = coachAirKunci())) { coachAirKeMakmal(ak); return true; }
       }
+      // Kunci LACI BAHASA — Laci Bahasa terbuka (gbank, gbank-laci, lwbb, gb-kapal)
+      if (BAHASA_SKRIN_KUNCI.test(id || '') && !BAHASA_SKRIN_KUNCI.test(dari)) {
+        bk = coachBahasaKunci();
+        if (bk) { coachBahasaKeKunci(bk); return true; }
+      }
       // Kunci SUPLEMEN — Makmal terbuka (minum air tidak dihalang)
       if (/^screen-makmal/.test(id || '')) return false;
+
       if (!SUP_SKRIN_KUNCI.test(id || '')) return false;
       if (!supTerlepas().length) return false;
       coachKunciMesej = supMesejKunci();
