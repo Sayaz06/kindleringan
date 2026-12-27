@@ -18049,17 +18049,10 @@
         '\n\nMS siap: ' + BHSA.msSiap + ' daripada ' + bk.sasaran +
         '\nStatus: DIKUNCI' +
         '\n\nSasaran bertambah +10 setiap hari bermula ' + tarikh + '.';
-      if (bk.msKurang || bk.hafalKurang) {
-        teks += '\n\nArahan untuk membuka kunci:';
-        var n = 1;
-        if (bk.msKurang) {
-          teks += '\n\n' + n + '. Tambah ' + kurang + ' lagi MS di app phone (siapkan sampai tips).';
-          n++;
-        }
-        if (bk.hafalKurang) {
-          teks += '\n\n' + n + '. Hafal sekurang-kurangnya 1 MS kata kerja di Laci Bahasa Kindle (ulang kaji laci).';
-        }
-      }
+      teks += '\n\nArahan untuk membuka kunci:';
+      teks += '\n\n1. ' + (bk.msKurang ? 'Tambah ' + kurang + ' lagi MS di app phone (siapkan sampai tips).' : 'MS sudah cukup. (Selesai)');
+      teks += '\n\n2. ' + (bk.hafalKurang ? 'Hafal sekurang-kurangnya 1 MS kata kerja di Laci Bahasa Kindle (ulang kaji laci).' : 'Hafalan sudah cukup. (Selesai)');
+
       setTimeout(function() {
         coachAirPopup(teks, 'KUNCI LACI BAHASA', 'TUNDA 5 MINIT', null, function() {
           BHSA.tundaSmp = Date.now() + 5 * 60 * 1000;
