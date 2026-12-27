@@ -11543,30 +11543,71 @@
       { kunci: 'tidur', soalan: 'Semalam pukul berapa awak TIDUR?' },
       { kunci: 'lampu', soalan: 'Semalam pukul berapa LAMPU DITUTUP?' }
     ];
-    var coachLap = null; // { langkah, jawapan:{}, jam, minit, pm }
+    var coachLap = null; // { langkah, jawapan:{}, jam, minit, ckMode }
     function coachMulaLaporan() {
-      var d = new Date();
-      coachLap = { langkah: 0, jawapan: {}, jam: (d.getHours() % 12) || 12, minit: Math.floor(d.getMinutes() / 5) * 5, pm: d.getHours() >= 12 };
+      coachLap = { langkah: 0, jawapan: {}, jam: null, minit: null, ckMode: 'jam' };
       coachLukisLaporan();
     }
-    function coachButangMasa(nilai, label, pilih, jenis) {
-      return '<td style="padding:2px;"><button type="button" data-cl="' + jenis + '" data-v="' + nilai + '" style="width:100%;padding:8px 0;font-size:0.95rem;font-weight:bold;border:2px solid #000;border-radius:6px;' +
-        (pilih ? 'background:#000;color:#fff;' : 'background:#fff;color:#000;') + '">' + label + '</button></td>';
+    function coachAutoAMPM(kunci, jam) {
+      // bangun: semua AM kecuali jam 12 (tengah hari = PM)
+      if (kunci === 'bangun') return jam === 12;
+      // tidur/lampu: jam 7-11 = PM (petang/malam), selebihnya AM (lepas tengah malam)
+      return jam >= 7 && jam <= 11;
     }
     function coachLukisLaporan() {
       var box = el('coach-laporan');
       if (!coachLap) { box.style.display = 'none'; box.innerHTML = ''; return; }
       var s = COACH_SOALAN[coachLap.langkah], i, h = '';
+      var ckMode = coachLap.ckMode || 'jam';
+      var jamNull = coachLap.jam === null;
+      var minitNull = coachLap.minit === null;
+      var cxC = 110, cyC = 110, nr = 85;
+      var isMinit = ckMode === 'minit';
+      var total = isMinit ? 60 : 12;
+      var selVal = isMinit ? coachLap.minit : coachLap.jam;
+      var hasVal = selVal !== null;
       h += '<div style="font-weight:bold;margin-bottom:4px;">LAPORAN PAGI ' + (coachLap.langkah + 1) + '/3</div>';
       h += '<div style="margin-bottom:6px;">' + s.soalan + '</div>';
-      h += '<div style="font-size:0.8rem;">JAM</div><table style="width:100%;border-collapse:collapse;"><tr>';
-      for (i = 1; i <= 12; i++) { h += coachButangMasa(i, String(i), coachLap.jam === i, 'jam'); if (i === 6) h += '</tr><tr>'; }
-      h += '</tr></table><div style="font-size:0.8rem;margin-top:4px;">MINIT</div><table style="width:100%;border-collapse:collapse;"><tr>';
-      for (i = 0; i < 60; i += 5) { h += coachButangMasa(i, coachDua(i), coachLap.minit === i, 'minit'); if (i === 25) h += '</tr><tr>'; }
-      h += '</tr></table><table style="width:100%;border-collapse:collapse;margin-top:4px;"><tr>' +
-        coachButangMasa(0, 'AM (pagi)', !coachLap.pm, 'pm') + coachButangMasa(1, 'PM (ptg / mlm)', coachLap.pm, 'pm') + '</tr></table>';
-      h += '<div style="text-align:center;font-weight:bold;font-size:1.1rem;margin:6px 0;">' + coachLap.jam + ':' + coachDua(coachLap.minit) + (coachLap.pm ? ' PM' : ' AM') + '</div>';
-      h += '<button type="button" class="btn btn-primary" data-cl="simpan">' + (coachLap.langkah < 2 ? 'SETERUSNYA' : 'SIMPAN LAPORAN') + '</button>';
+      var jamStr = jamNull ? '--' : String(coachLap.jam);
+      var minitStr2 = minitNull ? '--' : coachDua(coachLap.minit);
+      h += '<div style="text-align:center;font-weight:bold;font-size:1.3rem;margin:4px 0;">' + jamStr + ':' + minitStr2;
+      if (!jamNull) {
+        var pmAuto = coachAutoAMPM(s.kunci, coachLap.jam);
+        h += ' <span style="font-size:0.85rem;">' + (pmAuto ? 'PM' : 'AM') + '</span>';
+      }
+      h += '</div>';
+      h += '<div data-cl="cktukar" style="text-align:center;font-size:0.75rem;margin-bottom:4px;text-decoration:underline;">' +
+        (isMinit ? 'Sedang pilih MINIT. Ketik sini untuk tukar ke JAM.' : 'Sedang pilih JAM. Ketik sini untuk tukar ke MINIT.') + '</div>';
+      h += '<svg width="180" height="180" viewBox="0 0 220 220" style="display:block;margin:0 auto;">';
+      h += '<circle cx="110" cy="110" r="104" fill="#fff" stroke="#000" stroke-width="2"/>';
+      if (hasVal) {
+        var angH = ((selVal / total) * 2 * Math.PI) - Math.PI / 2;
+        var hxH = cxC + nr * Math.cos(angH);
+        var hyH = cyC + nr * Math.sin(angH);
+        h += '<line x1="110" y1="110" x2="' + hxH.toFixed(1) + '" y2="' + hyH.toFixed(1) + '" stroke="#000" stroke-width="2" stroke-linecap="round"/>';
+        h += '<circle cx="' + hxH.toFixed(1) + '" cy="' + hyH.toFixed(1) + '" r="16" fill="#000"/>';
+      }
+      if (isMinit) {
+        for (i = 0; i < 60; i += 5) {
+          var a2 = ((i / 60) * 2 * Math.PI) - Math.PI / 2;
+          var nx = cxC + nr * Math.cos(a2);
+          var ny = cyC + nr * Math.sin(a2);
+          var aktif = coachLap.minit === i;
+          h += '<text data-cl="ckminit" data-v="' + i + '" x="' + nx.toFixed(1) + '" y="' + ny.toFixed(1) + '" text-anchor="middle" dominant-baseline="middle" font-size="13" font-weight="bold" fill="' + (aktif ? '#fff' : '#000') + '">' + coachDua(i) + '</text>';
+        }
+      } else {
+        for (i = 1; i <= 12; i++) {
+          var a2 = ((i / 12) * 2 * Math.PI) - Math.PI / 2;
+          var nx = cxC + nr * Math.cos(a2);
+          var ny = cyC + nr * Math.sin(a2);
+          var aktif = coachLap.jam === i;
+          h += '<text data-cl="ckjam" data-v="' + i + '" x="' + nx.toFixed(1) + '" y="' + ny.toFixed(1) + '" text-anchor="middle" dominant-baseline="middle" font-size="16" font-weight="bold" fill="' + (aktif ? '#fff' : '#000') + '">' + i + '</text>';
+        }
+      }
+      h += '<text data-cl="cktukar" x="110" y="114" text-anchor="middle" dominant-baseline="middle" font-size="22" font-weight="bold" fill="#000">' + (hasVal ? (isMinit ? coachDua(selVal) : String(selVal)) : '--') + '</text>';
+      h += '</svg>';
+      var bolehSimpan = !jamNull && !minitNull;
+      h += '<button type="button" class="btn' + (bolehSimpan ? ' btn-primary' : '') + '" data-cl="simpan"' + (bolehSimpan ? '' : ' disabled') + ' style="' + (bolehSimpan ? '' : 'opacity:0.4;') + '">' + (coachLap.langkah < 2 ? 'SETERUSNYA' : 'SIMPAN LAPORAN') + '</button>';
       h += '<button type="button" class="btn" data-cl="takingat">TAK INGAT</button>';
       box.innerHTML = h;
       box.style.display = 'block';
@@ -11576,21 +11617,31 @@
       while (t && t !== this && !t.getAttribute('data-cl')) t = t.parentNode;
       if (!t || t === this || !coachLap) return;
       var jenis = t.getAttribute('data-cl'), v = parseInt(t.getAttribute('data-v'), 10);
-      if (jenis === 'jam') coachLap.jam = v;
-      else if (jenis === 'minit') coachLap.minit = v;
-      else if (jenis === 'pm') coachLap.pm = v === 1;
+      if (jenis === 'ckjam') {
+        coachLap.jam = v;
+        coachLap.ckMode = 'minit';
+      }
+      else if (jenis === 'ckminit') coachLap.minit = v;
+      else if (jenis === 'cktukar') {
+        coachLap.ckMode = (coachLap.ckMode || 'jam') === 'jam' ? 'minit' : 'jam';
+      }
       else if (jenis === 'simpan' || jenis === 'takingat') {
-        var h24 = (coachLap.jam % 12) + (coachLap.pm ? 12 : 0);
-        coachLap.jawapan[COACH_SOALAN[coachLap.langkah].kunci] = jenis === 'takingat' ? 'TAK_INGAT' : (coachDua(h24) + ':' + coachDua(coachLap.minit));
+        if (jenis === 'simpan' && (coachLap.jam === null || coachLap.minit === null)) return;
+        if (jenis === 'takingat') {
+          coachLap.jawapan[COACH_SOALAN[coachLap.langkah].kunci] = 'TAK_INGAT';
+        } else {
+          var pm = coachAutoAMPM(COACH_SOALAN[coachLap.langkah].kunci, coachLap.jam);
+          var h24 = (coachLap.jam % 12) + (pm ? 12 : 0);
+          coachLap.jawapan[COACH_SOALAN[coachLap.langkah].kunci] = coachDua(h24) + ':' + coachDua(coachLap.minit);
+        }
         if (coachLap.langkah === 1 && coachHariData.semalam.lampuAt && coachHariData.semalam.lampu) {
-          coachLap.jawapan.lampu = coachHariData.semalam.lampu; // dari butang LAMPU DITUTUP (BILIK TIDUR)
+          coachLap.jawapan.lampu = coachHariData.semalam.lampu;
           coachSimpanLaporan();
           return;
         }
         if (coachLap.langkah < 2) {
           coachLap.langkah++;
-          // Lalai soalan malam: 11:00 PM
-          coachLap.jam = 11; coachLap.minit = 0; coachLap.pm = true;
+          coachLap.jam = null; coachLap.minit = null; coachLap.ckMode = 'jam';
         } else {
           coachSimpanLaporan();
           return;
@@ -11598,6 +11649,7 @@
       }
       coachLukisLaporan();
     };
+
     function coachSimpanLaporan() {
       var j = coachLap.jawapan, id = coachHariData.id || coachHariId(), sid = coachSemalamId(id);
       el('coach-laporan').innerHTML = '<div>Menyimpan laporan...</div>';
