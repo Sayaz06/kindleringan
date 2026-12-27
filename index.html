@@ -18006,7 +18006,7 @@
         // Kindle: tiada lapisan kelabu separa lutsinar (berat untuk skrin e-ink) — lapisan lutsinar penuh hanya menghalang tekan di belakang
         p.style.cssText = 'position:fixed;left:0;top:0;right:0;bottom:0;z-index:9999;background:transparent;';
         p.innerHTML = '<div style="position:absolute;left:5%;right:5%;top:8%;max-height:84%;overflow-y:auto;background:#fff;color:#000;border:4px double #000;border-radius:12px;padding:14px 14px 12px;font-size:1.05rem;line-height:1.4;">' +
-          '<div id="air-popup-tajuk" style="font-weight:bold;font-size:1.15rem;margin-bottom:6px;"></div><div id="air-popup-teks"></div>' +
+          '<div id="air-popup-tajuk" style="font-weight:bold;font-size:1.15rem;margin-bottom:6px;"></div><div id="air-popup-teks" style="white-space:pre-line;"></div>' +
           '<div id="air-popup-tip" style="border-left:4px solid #000;padding:2px 0 2px 8px;margin-top:10px;font-size:0.92rem;"></div>' +
           '<button type="button" id="air-popup-ok" style="display:block;width:100%;margin-top:12px;padding:10px;border:2px solid #000;border-radius:8px;background:#000;color:#fff;font-family:inherit;font-size:1rem;font-weight:bold;"></button></div>';
         document.body.appendChild(p);
@@ -18029,34 +18029,41 @@
     function coachBahasaKunci() {
       var now = Date.now();
       if (BHSA.tundaSmp && now < BHSA.tundaSmp) return null;
-      var sebab = [];
       if (!BHSA.tsMula) {
-        sebab.push('Belum mula Laci Bahasa di app phone. Buka app phone dan masukkan sekurang-kurangnya 10 muka surat (siapkan tips).');
-        sebab.push('Belum hafal sekurang-kurangnya 1 muka surat kata kerja dalam Laci Bahasa');
-      } else {
-        var hariMs = 24 * 60 * 60 * 1000;
-        var hari = Math.floor((now - BHSA.tsMula) / hariMs) + 1;
-        var sasaran = hari * 10;
-        if (BHSA.msSiap < sasaran) {
-          sebab.push('MS siap: ' + BHSA.msSiap + ' daripada ' + sasaran + ' (hari ke-' + hari + ', sasaran +10 setiap hari)');
-        }
-        if (BHSA.msHafal < 1) {
-          sebab.push('Belum hafal sekurang-kurangnya 1 muka surat kata kerja dalam Laci Bahasa');
-        }
+        return { hari: 0, sasaran: 10, msKurang: true, hafalKurang: true };
       }
-      if (!sebab.length) return null;
-      return { sebab: sebab };
+      var hari = Math.floor((now - BHSA.tsMula) / 86400000) + 1;
+      var sasaran = hari * 10;
+      var msKurang = BHSA.msSiap < sasaran;
+      var hafalKurang = BHSA.msHafal < 1;
+      if (!msKurang && !hafalKurang) return null;
+      return { hari: hari, sasaran: sasaran, msKurang: msKurang, hafalKurang: hafalKurang };
     }
 
     function coachBahasaKeKunci(bk) {
-      var teks = 'DIKUNCI. Pergi ke Laci Bahasa untuk penuhi syarat berikut:';
-      for (var i = 0; i < bk.sebab.length; i++) {
-        teks += '\n\n' + (i + 1) + '. ' + bk.sebab[i];
+      var d = BHSA.tsMula ? new Date(BHSA.tsMula) : null;
+      var tarikh = d ? (d.getDate() + '/' + (d.getMonth() + 1) + '/' + (d.getFullYear() % 100)) : '-';
+      var kurang = bk.sasaran - BHSA.msSiap;
+      if (kurang < 0) kurang = 0;
+      var teks = 'Hari ke-' + (bk.hari || 1) +
+        '\n\nMS siap: ' + BHSA.msSiap + ' daripada ' + bk.sasaran +
+        '\nStatus: DIKUNCI' +
+        '\n\nSasaran bertambah +10 setiap hari bermula ' + tarikh + '.';
+      if (bk.msKurang || bk.hafalKurang) {
+        teks += '\n\nArahan untuk membuka kunci:';
+        var n = 1;
+        if (bk.msKurang) {
+          teks += '\n\n' + n + '. Tambah ' + kurang + ' lagi MS di app phone (siapkan sampai tips).';
+          n++;
+        }
+        if (bk.hafalKurang) {
+          teks += '\n\n' + n + '. Hafal sekurang-kurangnya 1 MS kata kerja di Laci Bahasa Kindle (ulang kaji laci).';
+        }
       }
-      var tip = 'Buka muka surat baru di app phone (tambah 10 MS setiap hari, siapkan sampai tips). Untuk hafalan, ulang kaji laci dalam Laci Bahasa Kindle.';
       setTimeout(function() {
-        coachAirPopup(teks, 'KUNCI LACI BAHASA', 'TUNDA 5 MINIT', tip, function() {
+        coachAirPopup(teks, 'KUNCI LACI BAHASA', 'TUNDA 5 MINIT', null, function() {
           BHSA.tundaSmp = Date.now() + 5 * 60 * 1000;
+
         });
       }, 0);
     }
