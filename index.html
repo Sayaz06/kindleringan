@@ -11384,10 +11384,11 @@
           BHSA.tsMula = d.tsMula || 0;
           // Penanda aras: 24 Dis 2026 (3 hari sebelum 27 Dis)
           var pa = new Date(2026, 11, 24, 0, 0, 0).getTime();
-          if (BHSA.tsMula && BHSA.tsMula < pa) {
+          if (BHSA.tsMula && BHSA.tsMula !== pa) {
             BHSA.tsMula = pa;
             kol('coach').doc('bahasa_ms_meta').update({ tsMula: pa });
           }
+
         }
       });
     };
