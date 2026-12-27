@@ -18077,9 +18077,24 @@
       if (BAHASA_SKRIN_KUNCI.test(id || '') && !/^screen-(gbank|lwbb|gb-kapal)/.test(dari)) {
         bk = coachBahasaKunci();
         if (bk) { coachBahasaKeKunci(bk); return true; }
-
+        // DEBUG SEMENTARA — buang selepas siap debug
+        var _dh = BHSA.tsMula ? (Math.floor((Date.now() - BHSA.tsMula) / 86400000) + 1) : 0;
+        var _ds = _dh * 10;
+        var _dt = BHSA.tsMula ? new Date(BHSA.tsMula).toLocaleDateString() : 'tiada';
+        setTimeout(function() {
+          coachAirPopup(
+            'Bahasa check jalan tetapi TIDAK block.' +
+            '\n\nmsSiap: ' + BHSA.msSiap + ' (sasaran: ' + _ds + ')' +
+            '\nmsHafal: ' + BHSA.msHafal + ' (perlu: 1)' +
+            '\ntsMula: ' + _dt +
+            '\nhari ke-' + _dh +
+            '\ntundaSmp: ' + (BHSA.tundaSmp ? 'aktif' : 'tiada'),
+            'DEBUG BAHASA', 'OK', 'Buang debug ini selepas siap.', null
+          );
+        }, 100);
       }
       return false;
+
 
     };
     function bukaSuplemen() { bukaNutrisi(); usahaTab('nutrisi', 'sup'); }
