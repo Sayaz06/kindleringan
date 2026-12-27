@@ -18073,10 +18073,11 @@
         setTimeout(function() { bukaCoach(false); }, 0);
         return true;
       }
-      // Kunci LACI BAHASA — keutamaan ketiga; Laci Bahasa terbuka (gbank, gbank-laci, lwbb, gb-kapal)
-      if (BAHASA_SKRIN_KUNCI.test(id || '') && !BAHASA_SKRIN_KUNCI.test(dari)) {
+      // Kunci LACI BAHASA — keutamaan ketiga; hanya exempt dari skrin Laci Bahasa (gbank/lwbb/gb-kapal)
+      if (BAHASA_SKRIN_KUNCI.test(id || '') && !/^screen-(gbank|lwbb|gb-kapal)/.test(dari)) {
         bk = coachBahasaKunci();
         if (bk) { coachBahasaKeKunci(bk); return true; }
+
       }
       return false;
 
