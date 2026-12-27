@@ -17620,10 +17620,10 @@
         if (!r && st === 'SEKARANG') {
           h += '<div><button type="button" data-mk="teguk" data-k="' + k + '" style="' + btnA + (tengah ? 'padding:10px 14px;font-size:1rem;' : '') + '">+ 1 TEGUK (' + COACH_TEGUK_ML + ' ml)</button></div>';
         } else if (!r && st === 'ABAI' && kini < j.tidur) {
-          if (makmalUI.dapat === k) h += '<div>Sebab tak dapat: <button type="button" data-mk="sebab" data-k="' + k + '" data-v="SAKIT" style="' + btn + '">SAKIT</button><button type="button" data-mk="sebab" data-k="' + k + '" data-v="LAIN" style="' + btn + '">LAIN</button><button type="button" data-mk="batal" style="' + btn + '">BATAL</button></div>';
-          else h += '<div><button type="button" data-mk="lewat" data-k="' + k + '" style="' + btn + '">+ 1 TEGUK (lewat)</button><button type="button" data-mk="dapat" data-k="' + k + '" style="' + btn + '">TAK DAPAT</button></div>';
+          h += '<div><button type="button" data-mk="lewat" data-k="' + k + '" style="' + btn + '">+ 1 TEGUK (lewat)</button><button type="button" data-mk="sebab" data-v="LAIN" data-k="' + k + '" style="' + btn + '">TAK DAPAT</button></div>';
         } else if (!r && st === 'AKAN' && kini < j.tidur && i === cAwal) {
           // 20 Nov: minum AWAL — tanda slot akan datang (sudah cover, slot ini tidak dikunci nanti) · tiada TAK DAPAT
+
           h += '<div><button type="button" data-mk="awal" data-k="' + k + '" style="' + (tengah ? btnA + 'padding:10px 14px;font-size:1rem;' : btn) + '">+ 1 TEGUK (awal)</button></div>';
         }
         h += '</div>';
