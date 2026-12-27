@@ -17951,10 +17951,11 @@
     // Kawasan dikunci KUNCI AIR: semua bangunan (kecuali MAKMAL), laci, game, arked, harbour, kedai, MUET.
     //   Kunci hanya bila pengguna dari LUAR (Tasks / Menu / Coach / Makmal…) cuba masuk — yang sedang di dalam TIDAK dikeluarkan.
     var AIR_SKRIN_KUNCI = /^screen-(play|soalan-fakta|game|gp-|mm|dr|bs|cx|gsr|mini|jw-|mx|kd|lc|us|surau|pawagam|pentas|pustaka|tulis|pn-nota|gym|taman|bilik|hj|bp|ul-|gb|tpl|kilang|lwbb|lpf)/;
-    // Kawasan dikunci LACI BAHASA: semua bangunan KECUALI Laci Bahasa (gbank, gbank-laci, lwbb, gb-kapal)
-    var BAHASA_SKRIN_KUNCI = /^screen-(play|soalan-fakta|game|gp-|mm|dr|bs|cx|gsr|mini|jw-|mx|kd|lc|us|surau|pawagam|pentas|pustaka|tulis|pn-nota|gym|taman|bilik|hj|bp|ul-|tpl|kilang|lpf)/;
+    // Kawasan dikunci LACI BAHASA: semua bangunan KECUALI Laci Bahasa (gbank, gbank-laci, lwbb, gb-kapal), Coach, Profil, Tetapan, Atur, Makmal
+    var BAHASA_SKRIN_KUNCI = /^screen-(play|soalan-fakta|game|gp-|mm|dr|bs|cx|gsr|mini|jw-|mx|kd|lc|us|surau|pawagam|pentas|pustaka|tulis|pn-nota|gym|taman|bilik|hj|bp|ul-|tpl|kilang|lpf|ts|tugas|sta|menu|azan|layout|ib-|nutrisi|gambar|sup-)/;
     // 20 Nov: POPUP dulu di skrin semasa → tekan OK, MINUM SEKARANG → baru pergi ke MAKMAL
     function coachAirKeMakmal(ak) { setTimeout(function() { coachAirPopup('Minta maaf, ' + coachAirMesej(ak), '', '', '', function() { makmalUI.pesan = coachAirMesej(ak); bukaMakmal(); }); }, 0); }
+
     // ══ KUNCI SOLAT (18 Nov): sudah masuk waktu (azan) tetapi solat waktu itu belum ditanda SUDAH di SURAU → semua dikunci macam KUNCI AIR (Surau sahaja dibuka) ══
     var SOLAT_TIP = 'TIP: Kalau rasa berat nak solat, rasa malas untuk solat betul-betul lepas azan — terus SUJUD atas sejadah. Sujud lama-lama sampailah rasa boleh bangun. Masa lebih sejam bersujud pun tak apa — sebab ia buat kita tak lari kepada benda-benda dopamin, iaitu pelarian daripada solat awal waktu.';
     function coachSolatKunci() {
