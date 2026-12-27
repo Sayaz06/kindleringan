@@ -18007,22 +18007,27 @@
     }
     // ══ KUNCI LACI BAHASA: Syarat 1 = 10 MS/hari kumulatif · Syarat 2 = hafal 1 MS dalam SR ══
     function coachBahasaKunci() {
-      if (!BHSA.tsMula) return null;
       var now = Date.now();
       if (BHSA.tundaSmp && now < BHSA.tundaSmp) return null;
-      var hariMs = 24 * 60 * 60 * 1000;
-      var hari = Math.floor((now - BHSA.tsMula) / hariMs) + 1;
-      var sasaran = hari * 10;
       var sebab = [];
-      if (BHSA.msSiap < sasaran) {
-        sebab.push('MS siap: ' + BHSA.msSiap + ' daripada ' + sasaran + ' (hari ke-' + hari + ', sasaran +10 setiap hari)');
-      }
-      if (BHSA.msHafal < 1) {
+      if (!BHSA.tsMula) {
+        sebab.push('Belum mula Laci Bahasa di app phone. Buka app phone dan masukkan sekurang-kurangnya 10 muka surat (siapkan tips).');
         sebab.push('Belum hafal sekurang-kurangnya 1 muka surat kata kerja dalam Laci Bahasa');
+      } else {
+        var hariMs = 24 * 60 * 60 * 1000;
+        var hari = Math.floor((now - BHSA.tsMula) / hariMs) + 1;
+        var sasaran = hari * 10;
+        if (BHSA.msSiap < sasaran) {
+          sebab.push('MS siap: ' + BHSA.msSiap + ' daripada ' + sasaran + ' (hari ke-' + hari + ', sasaran +10 setiap hari)');
+        }
+        if (BHSA.msHafal < 1) {
+          sebab.push('Belum hafal sekurang-kurangnya 1 muka surat kata kerja dalam Laci Bahasa');
+        }
       }
       if (!sebab.length) return null;
       return { sebab: sebab };
     }
+
     function coachBahasaKeKunci(bk) {
       var teks = 'DIKUNCI. Pergi ke Laci Bahasa untuk penuhi syarat berikut:';
       for (var i = 0; i < bk.sebab.length; i++) {
