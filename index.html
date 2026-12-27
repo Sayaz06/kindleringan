@@ -11373,6 +11373,7 @@
     // ══ KUNCI LACI BAHASA (26 Dis): phone tulis ringkasan MS → Kindle baca & kunci ══
     var BHSA = { msSiap: 0, msHafal: 0, tsMula: 0, tundaSmp: 0 };
     var _bmsUnsub = null;
+    var _bmsUnsub = null;
     window._muatBahasaMeta = function() {
       if (_bmsUnsub) { _bmsUnsub(); _bmsUnsub = null; }
       _bmsUnsub = kol('coach').doc('bahasa_ms_meta').onSnapshot(function(snap) {
@@ -11381,9 +11382,16 @@
           BHSA.msSiap = d.msSiap || 0;
           BHSA.msHafal = d.msHafal || 0;
           BHSA.tsMula = d.tsMula || 0;
+          // Penanda aras: 24 Dis 2026 (3 hari sebelum 27 Dis)
+          var pa = new Date(2026, 11, 24, 0, 0, 0).getTime();
+          if (BHSA.tsMula && BHSA.tsMula < pa) {
+            BHSA.tsMula = pa;
+            kol('coach').doc('bahasa_ms_meta').update({ tsMula: pa });
+          }
         }
       });
     };
+
 
     function coachTarikh(d) { return d.getFullYear() + '-' + coachDua(d.getMonth() + 1) + '-' + coachDua(d.getDate()); }
     function coachHariId() { var d = new Date(); if (d.getHours() < 4) d.setDate(d.getDate() - 1); return coachTarikh(d); }
