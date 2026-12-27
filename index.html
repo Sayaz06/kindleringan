@@ -18045,19 +18045,22 @@
       var tarikh = d ? (d.getDate() + '/' + (d.getMonth() + 1) + '/' + (d.getFullYear() % 100)) : '-';
       var kurang = bk.sasaran - BHSA.msSiap;
       if (kurang < 0) kurang = 0;
-      var teks = 'Hari ke-' + (bk.hari || 1) +
-        '\n\nMS siap: ' + BHSA.msSiap + ' daripada ' + bk.sasaran +
-        '\nStatus: DIKUNCI' +
-        '\n\nSasaran bertambah +10 setiap hari bermula ' + tarikh + '.';
-      teks += '\n\nArahan untuk membuka kunci:';
-      teks += '\n\n1. ' + (bk.msKurang ? 'Tambah ' + kurang + ' lagi MS di app phone (siapkan sampai tips).' : 'MS sudah cukup. (Selesai)');
-      teks += '\n\n2. ' + (bk.hafalKurang ? 'Hafal sekurang-kurangnya 1 MS kata kerja di Laci Bahasa Kindle (ulang kaji laci).' : 'Hafalan sudah cukup. (Selesai)');
-
+      var htm = '<div style="background:#ddd;border:1px solid #000;padding:8px 10px;margin-bottom:10px;">' +
+        'Hari ke-' + (bk.hari || 1) +
+        '<br><br>MS siap: ' + BHSA.msSiap + ' daripada ' + bk.sasaran +
+        '<br>Status: DIKUNCI' +
+        '<br><br>Sasaran bertambah +10 setiap hari bermula ' + tarikh + '.' +
+        '</div>' +
+        '<div style="font-weight:bold;margin-bottom:6px;">Arahan untuk membuka kunci:</div>' +
+        '1. ' + (bk.msKurang ? 'Tambah ' + kurang + ' lagi MS di app phone (siapkan sampai tips).' : 'MS sudah cukup. (Selesai)') +
+        '<br><br>' +
+        '2. ' + (bk.hafalKurang ? 'Hafal sekurang-kurangnya 1 MS kata kerja di Laci Bahasa Kindle (ulang kaji laci).' : 'Hafalan sudah cukup. (Selesai)');
       setTimeout(function() {
-        coachAirPopup(teks, 'KUNCI LACI BAHASA', 'TUNDA 5 MINIT', null, function() {
+        coachAirPopup('', 'KUNCI LACI BAHASA', 'TUNDA 5 MINIT', null, function() {
           BHSA.tundaSmp = Date.now() + 5 * 60 * 1000;
-
         });
+        el('air-popup-teks').innerHTML = htm;
+
       }, 0);
     }
     window.supHalang = function(id) {
