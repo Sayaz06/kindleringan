@@ -18053,25 +18053,25 @@
     }
     window.supHalang = function(id) {
       var ak, sk, bk, a = document.querySelector('.screen.active'), dari = a ? a.id : '';
-      // Kunci AIR/SOLAT — Makmal & Surau terbuka; Nutrisi/Suplemen terbuka (suplemen sistem berasingan)
+      // Kunci AIR/SOLAT — keutamaan pertama
       if (AIR_SKRIN_KUNCI.test(id || '') && !AIR_SKRIN_KUNCI.test(dari)) {
         sk = coachSolatKunci();
         if (sk) { if (!/^screen-surau/.test(id)) { coachKeKunci({ solat: sk }); return true; } }
         else if ((ak = coachAirKunci())) { coachAirKeMakmal(ak); return true; }
       }
-      // Kunci LACI BAHASA — Laci Bahasa terbuka (gbank, gbank-laci, lwbb, gb-kapal)
+      // Kunci SUPLEMEN — keutamaan kedua; Makmal terbuka (minum air tidak dihalang)
+      if (!/^screen-makmal/.test(id || '') && SUP_SKRIN_KUNCI.test(id || '') && supTerlepas().length) {
+        coachKunciMesej = supMesejKunci();
+        setTimeout(function() { bukaCoach(false); }, 0);
+        return true;
+      }
+      // Kunci LACI BAHASA — keutamaan ketiga; Laci Bahasa terbuka (gbank, gbank-laci, lwbb, gb-kapal)
       if (BAHASA_SKRIN_KUNCI.test(id || '') && !BAHASA_SKRIN_KUNCI.test(dari)) {
         bk = coachBahasaKunci();
         if (bk) { coachBahasaKeKunci(bk); return true; }
       }
-      // Kunci SUPLEMEN — Makmal terbuka (minum air tidak dihalang)
-      if (/^screen-makmal/.test(id || '')) return false;
+      return false;
 
-      if (!SUP_SKRIN_KUNCI.test(id || '')) return false;
-      if (!supTerlepas().length) return false;
-      coachKunciMesej = supMesejKunci();
-      setTimeout(function() { bukaCoach(false); }, 0);
-      return true;
     };
     function bukaSuplemen() { bukaNutrisi(); usahaTab('nutrisi', 'sup'); }
     var SUP_BTN = 'padding:4px 8px;margin:2px 2px;border:2px solid #000;border-radius:8px;background:#fff;color:#000;font-family:inherit;font-size:0.8rem;font-weight:bold;cursor:pointer;';
