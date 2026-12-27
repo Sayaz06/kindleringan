@@ -7047,6 +7047,7 @@
     .mn-kanan { display: flex; align-items: center; }
     .mn-kanan button + button { margin-left: 6px; }
     .mn-bar button[data-gm-tab="atur"] svg { width: 16px; height: 16px; }
+    .mn-bar button[data-gm-tab="tetapan"] svg { width: 14px; height: 14px; }
     .mn-bar button.mn-aktif { background: #000; color: #fff; }
     .mn-bar button.mn-aktif svg path { stroke: #fff; }
     /* Mata wang game (Tiket / Dollar / Emas / Perak) di kanan atas, macam game CoC */
@@ -8023,6 +8024,21 @@
       <button id="btn-coach-kira" class="btn">KIRA SEMULA (COACH)</button>
     </div>
     <div id="coach-zat" style="border:2px solid #000;border-radius:8px;padding:6px 8px;margin:4px 0;"></div>
+    <div style="height:30px;"></div>
+  </div>
+  <!-- TETAPAN (Settings) — reset laporan + pilihan pengguna -->
+  <div id="screen-tetapan" class="screen">
+    <div class="status-bar">TETAPAN</div>
+    <div class="gm-alat">
+      <button type="button" id="btn-ttp-balik" class="gm-kecil">‹ Profil</button>
+      <span class="gm-alat-tajuk">TETAPAN</span>
+    </div>
+    <div style="border:2px solid #000;border-radius:8px;padding:8px;margin:6px 0;">
+      <b>LAPORAN PAGI</b>
+      <p style="font-size:0.85rem;margin:6px 0;">Padam laporan pagi hari ini supaya boleh isi semula. Data tidur dan lampu semalam juga akan dipadam.</p>
+      <button id="btn-ttp-reset" class="btn">RESET LAPORAN PAGI</button>
+      <div id="ttp-status" style="font-size:0.85rem;margin:6px 0;font-weight:bold;"></div>
+    </div>
     <div style="height:30px;"></div>
   </div>
   <!-- BILIK TIDUR (Taman Sihat) — malapkan lampu + physiological sigh + lampu ditutup -->
@@ -15605,6 +15621,32 @@
         coachLukisHari();
       }).catch(function(e) { el('coach-hari').textContent = 'Gagal simpan pening: ' + ((e && e.message) || e); });
     };
+    // ══ TETAPAN (Settings) — reset laporan + pilihan pengguna ══
+    function bukaTetapan() {
+      showScreen('screen-tetapan');
+      try { window.scrollTo(0, 0); } catch (e) {}
+    }
+    el('btn-ttp-balik').onclick = function() { bukaProfil(); };
+    el('btn-ttp-reset').onclick = function() {
+      if (!currentUser) return;
+      kSahkan('Reset laporan pagi hari ini?\nData tidur dan lampu semalam juga akan dipadam.', function() {
+        var id = coachHariId(), sid = coachSemalamId(id), del = firebase.firestore.FieldValue.delete();
+        el('btn-ttp-reset').textContent = 'Sedang reset...';
+        Promise.all([
+          kol('coach_hari').doc(id).set({ bangun: del, laporanAt: del }, { merge: true }),
+          kol('coach_hari').doc(sid).set({ tidur: del, lampu: del, lampuAt: del }, { merge: true })
+        ]).then(function() {
+          if (coachHariData.hari) { delete coachHariData.hari.bangun; delete coachHariData.hari.laporanAt; }
+          if (coachHariData.semalam) { delete coachHariData.semalam.tidur; delete coachHariData.semalam.lampu; delete coachHariData.semalam.lampuAt; }
+          coachLap = null;
+          el('btn-ttp-reset').textContent = 'RESET LAPORAN PAGI';
+          el('ttp-status').textContent = 'Berjaya. Pergi ke Coach untuk isi semula laporan.';
+        }).catch(function(e) {
+          el('btn-ttp-reset').textContent = 'RESET LAPORAN PAGI';
+          el('ttp-status').textContent = 'Gagal: ' + ((e && e.message) || e);
+        });
+      });
+    };
 
     el('btn-go-game').onclick = function() { bukaCoach(false); };
 
@@ -15625,7 +15667,7 @@
       while (t && t !== document && !(t.getAttribute && t.getAttribute('data-gm-tab'))) t = t.parentNode;
       if (!t || t === document) return;
       var k = t.getAttribute('data-gm-tab'), akT;
-      if (k !== 'coach' && k !== 'atur' && (akT = coachKunciSemua())) { coachKeKunci(akT); return; } // KUNCI SOLAT / AIR: tab lain → Surau / Makmal
+      if (k !== 'coach' && k !== 'atur' && k !== 'tetapan' && (akT = coachKunciSemua())) { coachKeKunci(akT); return; } // KUNCI SOLAT / AIR: tab lain → Surau / Makmal
       pus = null; jw = null;
       if (k === 'menu') showScreen('screen-menu');
       else if (k === 'coach') bukaCoach(false);
@@ -15639,6 +15681,7 @@
       else if (k === 'lc') bukaLc();
       else if (k === 'us') bukaUs();
       else if (k === 'atur') { showScreen('screen-atur'); try { window.scrollTo(0, 0); } catch (e2) {} }
+      else if (k === 'tetapan') bukaTetapan();
     });
 
     // ══ BUKU PANDUAN & PERATURAN — semua maklumat cara main dikumpul di sini ══
@@ -21973,10 +22016,12 @@
         bar.className = 'mn-bar';
         bar.innerHTML = '<button type="button" data-gm-tab="coach"><svg viewBox="0 0 16 14" xmlns="http://www.w3.org/2000/svg"><path d="M2 8 Q2 1 8 1 Q14 1 14 8 Z" fill="#000"/><rect x="12" y="6" width="4" height="2" fill="#000"/><circle cx="8" cy="10.5" r="3" fill="none" stroke="#000" stroke-width="1.6"/></svg>COACH</button>' +
           '<span class="mn-kanan"><button type="button" data-gm-tab="atur"' + (s.id === 'screen-atur' ? ' class="mn-aktif"' : '') + '><svg viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg"><path d="M2 2 H7 Q8 2 8 3.5 V15 Q8 13.5 6.5 13.5 H2 Z M14 2 H9 Q8 2 8 3.5 V15 Q8 13.5 9.5 13.5 H14 Z" fill="none" stroke="#000" stroke-width="1.6"/></svg>RULES</button>' +
-          '<button type="button" data-gm-profil="1"><svg viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg"><circle cx="8" cy="5" r="3.2" fill="none" stroke="#000" stroke-width="2"/><path d="M2 15 Q2 9.5 8 9.5 Q14 9.5 14 15" fill="none" stroke="#000" stroke-width="2"/></svg>PROFIL</button></span>';
+          '<button type="button" data-gm-profil="1"><svg viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg"><circle cx="8" cy="5" r="3.2" fill="none" stroke="#000" stroke-width="2"/><path d="M2 15 Q2 9.5 8 9.5 Q14 9.5 14 15" fill="none" stroke="#000" stroke-width="2"/></svg>PROFIL</button>' +
+          '<button type="button" data-gm-tab="tetapan"><svg viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg"><circle cx="8" cy="8" r="2.5" fill="none" stroke="#000" stroke-width="1.6"/><path d="M7 1h2v3h-2zM7 12h2v3h-2zM1 7h3v2h-3zM12 7h3v2h-3z" fill="#000"/></svg></button></span>';
         s.insertBefore(bar, s.firstChild);
       }
     })();
+
     // Page dalam game arked: sorok bar tempat + bar mata wang, tambah butang keluar di kiri bar alat
     (function() {
       var g = [['screen-gp-level', '‹ Arked', function() { bukaMini(); }, 'tiket'], ['screen-jw-level', '‹ Arked', function() { bukaMini(); }, 'dolar'],
