@@ -17743,10 +17743,14 @@
         // TAK DAPAT = macam +1 TEGUK (lewat): buka kunci slot SEKARANG (airBuka) · kunci kembali bila slot seterusnya bermula
         (hrK.tugas || (hrK.tugas = {}))[k] = dK.tugas[k];
         hrK.airBuka = nowK;
-        coachSimpanHari(dK, function() { lukisTs(); });
-        el('makmal-info').textContent = 'TAK DAPAT · slot ' + k.replace('air', '') + ' direkod. Kunci dibuka sehingga slot seterusnya.';
+        el('makmal-info').innerHTML = '<div style="text-align:center;font-size:1.1rem;padding:8px 0;">Merekod...</div>';
         lukisMakmal();
         try { lukisTs(); } catch (e) {}
+        coachSimpanHari(dK, function() {
+          el('makmal-info').innerHTML = '<div style="text-align:center;background:#000;color:#fff;padding:10px 14px;border-radius:8px;font-size:1.1rem;font-weight:bold;">DIREKOD</div><div style="text-align:center;font-size:0.85rem;padding:4px 0;">Slot ' + k.replace('air', '') + ' direkod. Kunci dibuka sehingga slot seterusnya.</div>';
+          try { lukisTs(); } catch (e) {}
+        });
+
         return;
       }
       if (mk === 'ml') { makmalSimpanMl(k, parseInt(t.getAttribute('data-v'), 10)); return; }
