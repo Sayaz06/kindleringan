@@ -17615,7 +17615,7 @@
           (r && r.s === 'BUAT' ? 'background:#000;color:#fff;' : 'background:#fff;color:' + (tengah ? '#000' : '#555') + ';') + '">' +
           (tengah ? '<span style="position:absolute;left:4px;top:50%;margin-top:-9px;font-size:0.9rem;">&#9654;</span>' : '') +
           '<b>Slot ' + n + '</b> · ' + coachTeksMasa(t.min) + (t.nama.indexOf('TERAKHIR') !== -1 ? ' · TERAKHIR' : '') + ' · <b>' +
-          (r ? (r.s === 'BUAT' ? 'SIAP ' + (r.ml || COACH_TEGUK_ML) + ' ml' + (r.lewat ? ' (lewat)' : r.awal ? ' (awal)' : '') : r.s === 'GANTI' ? 'GANTI' : 'TAK DAPAT') :
+          (r ? (r.s === 'BUAT' ? 'SIAP ' + (r.ml || COACH_TEGUK_ML) + ' ml' + (r.lewat ? ' (lewat)' : r.awal ? ' (awal)' : '') : r.s === 'GANTI' ? 'GANTI' : makmalUI.baruRekod === k ? 'BARU DIREKOD' : 'TAK DAPAT') :
             pra ? 'tidak dikira' : st === 'SEKARANG' ? 'SEKARANG' : st === 'ABAI' ? (kini >= j.tidur ? 'tiada denda' : 'TERLEPAS') : 'nanti') + '</b>';
         if (!r && st === 'SEKARANG') {
           h += '<div><button type="button" data-mk="teguk" data-k="' + k + '" style="' + btnA + (tengah ? 'padding:10px 14px;font-size:1rem;' : '') + '">+ 1 TEGUK (' + COACH_TEGUK_ML + ' ml)</button></div>';
@@ -17740,18 +17740,24 @@
         var nowK = Date.now(), hrK = coachHariData.hari, dK = { tugas: {}, airBuka: nowK };
         dK.tugas[k] = { s: 'TAK_DAPAT', at: nowK, sebab: t.getAttribute('data-v') };
         makmalUI.dapat = ''; makmalUI.geser = 0;
-        // TAK DAPAT = macam +1 TEGUK (lewat): buka kunci slot SEKARANG (airBuka) · kunci kembali bila slot seterusnya bermula
         (hrK.tugas || (hrK.tugas = {}))[k] = dK.tugas[k];
         hrK.airBuka = nowK;
+        var slotBox = t.parentNode;
+        if (slotBox) slotBox.innerHTML = '<div style="text-align:center;font-weight:bold;padding:4px 0;">Merekod...</div>';
         el('makmal-info').innerHTML = '<div style="text-align:center;font-size:1.1rem;padding:8px 0;">Merekod...</div>';
-        lukisMakmal();
         try { lukisTs(); } catch (e) {}
+        makmalUI.baruRekod = k;
+        var slotN = k.replace('air', '');
         coachSimpanHari(dK, function() {
-          el('makmal-info').innerHTML = '<div style="text-align:center;background:#000;color:#fff;padding:10px 14px;border-radius:8px;font-size:1.1rem;font-weight:bold;">DIREKOD</div><div style="text-align:center;font-size:0.85rem;padding:4px 0;">Slot ' + k.replace('air', '') + ' direkod. Kunci dibuka sehingga slot seterusnya.</div>';
-          try { lukisTs(); } catch (e) {}
+          setTimeout(function() {
+            lukisMakmal();
+            el('makmal-info').innerHTML = '<div style="text-align:center;background:#000;color:#fff;padding:10px 14px;border-radius:8px;font-size:1.1rem;font-weight:bold;">DIREKOD</div><div style="text-align:center;font-size:0.85rem;padding:4px 0;">Slot ' + slotN + ' direkod. Kunci dibuka sehingga slot seterusnya.</div>';
+            try { lukisTs(); } catch (e) {}
+            setTimeout(function() { makmalUI.baruRekod = ''; lukisMakmal(); }, 5000);
+          }, 1000);
         });
-
         return;
+
       }
       if (mk === 'ml') { makmalSimpanMl(k, parseInt(t.getAttribute('data-v'), 10)); return; }
       if (mk === 'mlin') {
