@@ -10905,14 +10905,22 @@
           '<path d="M23 9 L24.5 12.2 L28 12.5 L25.3 14.7 L26.2 18 L23 16.2 L19.8 18 L20.7 14.7 L18 12.5 L21.5 12.2 Z" fill="#fff"/>' +
           '<text x="23" y="' + (36 + (18 - f) / 3) + '" font-size="' + f + '" font-weight="bold" text-anchor="middle" fill="#fff"' + m + '>' + t + '</text></svg>';
       }
+      // Cari game terendah — tanda TERENDAH supaya pengguna nampak terus
+      var _lvSemua = [GP.lulus + 1, JW.lulus + 1, MM.lulus + 1, DR.lulus + 1, BS.lulus + 1];
+      var _lvMin = _lvSemua[0], _lvSama = true, _mi;
+      for (_mi = 1; _mi < _lvSemua.length; _mi++) { if (_lvSemua[_mi] < _lvMin) _lvMin = _lvSemua[_mi]; if (_lvSemua[_mi] !== _lvSemua[0]) _lvSama = false; }
       function satu(k, idKad, idSub, idKedai, teksBuka, lv) {
         var st = STOK[k], b = el(idKad).querySelector('.mini-lv');
         if (!b) { b = document.createElement('span'); b.className = 'mini-lv'; el(idKad).appendChild(b); }
         if (b.getAttribute('data-lv') !== String(lv)) { b.setAttribute('data-lv', String(lv)); b.innerHTML = lencana(lv); }
+        var rendah = !_lvSama && lv === _lvMin;
         el(idKad).className = 'mini-kad' + (st.buka ? '' : ' mini-tutup');
+        el(idKad).style.borderWidth = rendah ? '4px' : '2px';
         // Baris berasingan: status / stok / nilai mata wang
-        el(idSub).textContent = st.buka ? 'BUKA\nStok ' + st.ada + '/' + st.perlu + '\n' + teksBuka : 'TUTUP – TIADA STOK\nStok ' + st.ada + '/' + st.perlu + ' perkataan\nMuat kontena di Pelabuhan';
+        var tR = rendah ? 'TERENDAH\n' : '';
+        el(idSub).textContent = st.buka ? tR + 'BUKA\nStok ' + st.ada + '/' + st.perlu + '\n' + teksBuka : tR + 'TUTUP – TIADA STOK\nStok ' + st.ada + '/' + st.perlu + ' perkataan\nMuat kontena di Pelabuhan';
         // Baru dapat stok semula → pintu besi naik
+
         if (st.buka && lama[k] === false) kedaiAnim(idKedai, 'buka');
         else el(idKedai).innerHTML = svgKedai(st.buka ? 'buka' : 'tutup');
         lama[k] = st.buka;
