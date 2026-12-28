@@ -22021,10 +22021,11 @@
     setInterval(function() { if (document.querySelector('.screen.active .mw-bar, .screen.active .gc-bar')) mwLukis(); }, 1000);
     (function() {
       var t = document.querySelectorAll('.gm-tab'), i, b, s, bar, x;
-      var TAB_URUT = [['ts', 'TASKS'], ['muet', 'MUET'], ['kl', 'KILANG'], ['lc', 'DRAWER'], ['pos', 'HARBOUR'], ['mini', 'ARCADE'], ['kd', 'SHOP']];
+      var TAB_URUT = [['ts', 'TASKS'], ['muet', 'MUET'], ['lc', 'DRAWER'], ['kl', 'KILANG'], ['pos', 'HARBOUR'], ['mini', 'ARCADE'], ['kd', 'SHOP']];
       for (i = 0; i < t.length; i++) {
         x = t[i].querySelector('.gm-aktif');
         var aktK = x ? x.getAttribute('data-gm-tab') : '';
+
         while (t[i].firstChild) t[i].removeChild(t[i].firstChild);
         for (var nt = 0; nt < TAB_URUT.length; nt++) {
           b = document.createElement('button');
