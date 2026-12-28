@@ -5761,11 +5761,20 @@
       // 2) Waktu hari ini dah disimpan → guna terus
       // 3) Ambil jadual sebulan dari JAKIM; gagal → Aladhan (dilaras JAKIM) hari ini;
       //    semua gagal / lambat 15 saat → guna waktu terakhir, cuba lagi 30 minit kemudian
+      // 28 Dis: lokasi aktif sudah diketahui (tetapan.lokasiId) → baca SATU dokumen itu. Koleksi penuh hanya bila dokumen itu tiada.
+      function azLokasiBaca(uid, tetapan) {
+        var kol = db.collection('users').doc(uid).collection('solat_lokasi');
+        if (!tetapan || !tetapan.lokasiId) return kol.get();
+        return kol.doc(tetapan.lokasiId).get().then(function(d) {
+          if (d && d.exists) return { forEach: function(f) { f(d); } };
+          return kol.get();
+        }, function() { return kol.get(); });
+      }
       function muatWaktuLokasiAktif(uid, tetapan, cb) {
         var n = new Date(getNowMs());
         var hariIni = _tarikhAzanKey(n.getTime());
         var bulanKey = hariIni.substr(0, 7);
-        db.collection('users').doc(uid).collection('solat_lokasi').get().then(function(snap) {
+        azLokasiBaca(uid, tetapan).then(function(snap) {
           var pilih = null;
           snap.forEach(function(doc) { if (!pilih && tetapan.lokasiId && doc.id === tetapan.lokasiId) pilih = doc; });
           if (!pilih) snap.forEach(function(doc) { if (!pilih && doc.data().aktif) pilih = doc; });
@@ -7305,6 +7314,12 @@
       <button type="button" id="btn-coach-menu" class="gm-kecil" style="float:left;font-weight:bold;">‹ MENU</button>
       <button type="button" id="btn-coach-terus" class="gm-kecil" style="float:right;font-weight:bold;">Pergi ke game ›</button>
     </div>
+    <!-- 28 Dis: KERTAS PANTAU — masa kertas dikemas kini + butang SEGAR (kerja pantau berat hanya sekali sehari / bila SEGAR ditekan) -->
+    <div id="coach-kertas" style="overflow:hidden;border:2px solid #000;border-radius:8px;padding:4px 6px;margin:0 0 6px;">
+      <button type="button" id="btn-coach-segar" class="gm-kecil" style="float:right;font-weight:bold;margin-left:6px;">SEGAR</button>
+      <div id="coach-kertas-teks" style="font-size:0.85rem;font-weight:bold;"></div>
+      <div id="coach-kertas-nota" style="font-size:0.75rem;margin-top:2px;"></div>
+    </div>
     <!-- COACH bercakap: watak + bubble (gaya penjaga pelabuhan) · butang ‹ Sebelum / Seterusnya › + jawapan DALAM bubble (12 Nov) -->
     <div class="pj-kotak"><div class="pj-watak" id="coach-watak"></div><div class="pj-cakap"><div id="coach-bubble">Memuatkan...</div><div id="coach-jawab"></div></div></div>
     <!-- PUSAT NUTRISI sentiasa ada di Coach: makan buah / sayur bila-bila masa → log terus -->
@@ -8459,7 +8474,17 @@
       'Mod study lewat malam sedang hidup. Laci dibuka sampai pukul 4 pagi.',
       'Hafal yang paling penting dahulu, kemudian tidur. Tidur membantu hafalan melekat.'
     ],
-    btn_study_lewat: 'BUKA LACI UNTUK STUDY EXAM'
+    btn_study_lewat: 'BUKA LACI UNTUK STUDY EXAM',
+    // ═══ KERTAS PANTAU (28 Dis) — baris di atas page Coach ═══
+    kertas_ada: 'Kertas pantau dikemas kini pada {masa}.',
+    kertas_belum: 'Kertas pantau sedang dibaca.',
+    kertas_kosong: 'Kertas pantau belum ada. Saya sedang menyemak semua bahan buat kali pertama. Tunggu sebentar.',
+    kertas_penuh: 'Saya sedang menyemak semua bahan dan mengemas kini kertas pantau. Tunggu sebentar.',
+    kertas_sebahagian: 'Saya sedang mengemas kini nombor {bidang} dalam kertas pantau.',
+    kertas_gagal: 'Kertas pantau gagal dikemas kini: {sebab}. Tekan SEGAR untuk cuba lagi.',
+    kertas_nota: 'Kerja yang awak buat di Kindle dikira sendiri. Bahan baru dari app phone hanya dikira selepas awak tekan SEGAR, atau esok pagi.',
+    btn_kertas_segar: 'SEGAR',
+    btn_kertas_jalan: 'SEDANG MENYEMAK'
   };
   // Ambil skrip dari bank: cskrip('kunci', { nama: nilai })
   function cskrip(k, o) {
@@ -11342,26 +11367,25 @@
           if (c && c.at && c.hasOwnProperty('profil') && c.hasOwnProperty('senaman') && c.hasOwnProperty('reading') && c.hasOwnProperty('pentas') && c.hasOwnProperty('tulis') && Date.now() - c.at < COACH_SEGAR_MS) return Promise.resolve(c);
         } catch (e) {}
       }
-      return Promise.all([
-        coachKira('bahasa_sr_queue'), coachKira('fakta_sr_queue'),
-        rsKiraPeta(), arkKiraSR('presenting'), coachVocab(), // 22 Nov (Fasa 4): unit = vocab SR game PALING RENDAH arked bidang · 22 Dis: Reasoning = isi peta dihafal
-        kol('coach').doc('tetapan').get().catch(function() { return null; }),
-        kol('coach').doc('stok').get().catch(function() { return null; }),
-        kol('coach').doc('profil').get().catch(function() { return null; }),
-        kol('coach').doc('senaman').get().catch(function() { return null; }),
-        kol('coach').doc('pustaka').get().catch(function() { return null; }),
-        kol('pentas_karangan').get().catch(function() { return null; }),
-        arkKiraSR('writing'), arkKiraSR('speaking'), arkKiraSR('reading')
-      ]).then(function(r) {
-        var t = (r[5] && r[5].exists) ? r[5].data() : {};
-        var stok = (r[6] && r[6].exists) ? r[6].data() : {};
+      // 28 Dis: KERTAS PANTAU — kiraan berat (stok ayat, kuliah, reasoning, vocab SR setiap bidang) diambil dari kertas.
+      //   Tiada kertas → segar penuh sekali. Dokumen kecil coach (tetapan, stok, profil, senaman) tetap dibaca seperti biasa.
+      return kpMuat().then(function(K) {
+        return Promise.all([
+          (K && K.berat) ? K.berat : kpSegarPenuh().then(function(d) { if (!d || !d.berat) throw new Error(KP.mesej || 'kertas pantau tidak dapat dibina'); return d.berat; }),
+          kol('coach').doc('tetapan').get().catch(function() { return null; }),
+          kol('coach').doc('stok').get().catch(function() { return null; }),
+          kol('coach').doc('profil').get().catch(function() { return null; }),
+          kol('coach').doc('senaman').get().catch(function() { return null; })
+        ]);
+      }).then(function(r) {
+        var t = (r[1] && r[1].exists) ? r[1].data() : {};
+        var stok = (r[2] && r[2].exists) ? r[2].data() : {};
         var data = {
-          at: Date.now(), ayat: r[0], kuliah: r[1], reasoning: r[2].n, presenting: r[3].n, tulis: r[11].n, pentas: r[12].n, reading: r[13].n, fokusBF: t.fokusBF || '',
-          gameB: { reasoning: r[2].game, presenting: r[3].game, tulis: r[11].game, pentas: r[12].game, reading: r[13].game, vocab: r[4].game },
-          vocab: r[4].n, vocabGame: r[4].game, musim: t.musim || 'CUTI', listening: stok.listening || 0,
-          profil: (r[7] && r[7].exists) ? r[7].data() : null,
-          senaman: (r[8] && r[8].exists) ? r[8].data() : {}
+          at: Date.now(), fokusBF: t.fokusBF || '', gameB: {}, musim: t.musim || 'CUTI', listening: stok.listening || 0,
+          profil: (r[3] && r[3].exists) ? r[3].data() : null,
+          senaman: (r[4] && r[4].exists) ? r[4].data() : {}
         };
+        kpCoachIsi(data, r[0]);
         // 22 Nov (Fasa 4): Writing / Speaking / Reading / Reasoning / Presenting = vocab SR game terendah ARKED bidang (bukan lagi huraian / Part / ayat laci)
         try { localStorage.setItem(coachCacheKunci(), JSON.stringify(data)); } catch (e) {}
         return data;
@@ -12245,11 +12269,13 @@
       el('btn-coach-go').style.display = 'none';
       el('coach-status').textContent = 'COACH · Memuatkan...';
       if (paksa) el('coach-bubble').textContent = 'Mengira semula...';
+      kpLukisBaris();
       Promise.all([coachMuatData(paksa), coachMuatHari()]).then(function(r) {
         coachLukis(r[0]);
         if (!STA.data) staKira(false, function() { if (el('screen-coach').className.indexOf('active') >= 0 && coachDataAkhir) coachLukis(coachDataAkhir); }); // 25 Nov: langkah coach ikut STATUS ALIRAN
         // Laporan pagi belum diisi hari ini → tunjuk panel terus
         if (!coachHariData.hari.laporanAt && !coachLap) coachMulaLaporan();
+        kpSemakHari(); // 28 Dis: kertas belum disegar hari ini → segar penuh sekali (Coach sudah dipapar dahulu)
       }).catch(function(e) {
         el('coach-status').textContent = 'COACH';
         el('coach-bubble').textContent = 'Gagal memuat data coach: ' + ((e && e.message) || e) + '\nTekan Pergi ke game untuk main seperti biasa.';
@@ -15568,7 +15594,7 @@
       }
     };
     el('btn-coach-terus').onclick = function() { bukaMini(); };
-    el('btn-coach-kira').onclick = function() { bukaCoach(true); };
+    el('btn-coach-kira').onclick = function() { kpSegarPenuh(); bukaCoach(true); }; // 28 Dis: kira semula = SEGAR kertas pantau
     // ── KUNCI HEALTH FIRST pada butang LACI di menu ──
     // Belum isi laporan pagi → ke page COACH dulu. Markah diabaikan > had → DIKUNCI (ke page COACH).
     // Gagal baca Firebase → JANGAN halang (laci dibuka seperti biasa).
@@ -23316,22 +23342,38 @@
     var STA_PHONE_KIRA = { writing: 1, presenting: 1 }; // bidang yang boleh dikira (soalan belum ada karangan) · 22 Dis: Reasoning = peta
     function staPanggil(cb) { var a = STA.tunggu || [], i; STA.tunggu = []; if (cb) cb(); for (i = 0; i < a.length; i++) { try { a[i](); } catch (e) {} } }
     function staLama(id) { return /_\d+$/.test(id) && !/_a[0-9a-z]+_\d+$/.test(id); } // laci lama 5 ayat ({soalanId}_{n}) · laci baru 1 ayat ({soalanId}_a{cincang})
+    // 28 Dis: KERTAS PANTAU — STATUS ALIRAN dibaca dari kertas. paksa = segar penuh kertas (semua bidang).
     function staKira(paksa, cb) {
       if (!currentUser) return;
-      if (STA.muat) { if (cb) (STA.tunggu || (STA.tunggu = [])).push(cb); return; } // 25 Nov: tunggu kiraan semasa siap
-      if (!paksa && STA.data && Date.now() - STA.at < 300000) { if (cb) cb(); return; }
+      if (paksa) { kpSegarPenuh().then(function() { if (cb) cb(); }); return; }
+      if (STA.data) { if (cb) cb(); return; }
+      kpMuat().then(function(K) {
+        if (K && K.sta && K.sta.data) { kpStaTerap(K.sta); if (cb) cb(); return; }
+        kpSegarPenuh().then(function() { if (cb) cb(); });
+      });
+    }
+    // Kiraan sebenar (berat). hanya = senarai bidang yang dikira semula (segar sebahagian); null = semua bidang.
+    function staKira0(hanya, cb) {
+      if (!currentUser) return;
+      if (STA.muat) { (STA.tunggu || (STA.tunggu = [])).push(function() { staKira0(hanya, cb); }); return; } // tunggu kiraan semasa siap, kemudian kira semula
+      if (hanya && !STA.data) hanya = null;
       STA.muat = true;
-      var baca = [kol0('game_bank').get()], peta = [], i, m, b, ahli, k;
+      // Pendengar game_bank (Pelabuhan) masih hidup → S.bank sentiasa terkini, tidak perlu baca semula
+      var bankHidup = (dengarUid === currentUser.uid && S.bank && S.bankTs) ? S.bank : null;
+      var baca = [bankHidup ? null : kol0('game_bank').get()], peta = [], i, m, b, ahli, k;
       for (i = 0; i < STA_B.length; i++) {
         b = STA_B[i][0]; ahli = LJ_AHLI[b] || [b];
+        if (hanya && hanya.indexOf(b) < 0) continue;
         peta.push({ b: b, ahli: ahli, mula: baca.length });
         baca.push(kol0(LJ[b].sr).get());
         for (m = 0; m < ahli.length; m++) baca.push(kol0(LJ[ahli[m]].soalan).get(), kol0(LJ[ahli[m]].kapal).get(), kol0('coach').doc(LJ[ahli[m]].baca).get());
         for (k = 0; k < COACH_GAME.length; k++) baca.push(lpfIds(b, COACH_GAME_KOL[COACH_GAME[k][0]]));
       }
       Promise.all(baca).then(function(r) {
-        var bank = {}, out = {}, jK = 0, jP = 0, jL = 0, jA = 0, jM = 0;
-        r[0].forEach(function(d) { bank[d.id] = (d.data() || {}).pasangan || []; });
+        var bank = {}, out = {}, jK = 0, jP = 0, jL = 0, jA = 0, jM = 0, ob;
+        if (bankHidup) { for (ob in bankHidup) if (bankHidup.hasOwnProperty(ob)) bank[ob] = (bankHidup[ob] && bankHidup[ob].pasangan) || []; }
+        else r[0].forEach(function(d) { bank[d.id] = (d.data() || {}).pasangan || []; });
+        if (hanya) for (ob in STA.data) if (STA.data.hasOwnProperty(ob)) out[ob] = STA.data[ob]; // bidang lain kekal dari kertas
         for (i = 0; i < peta.length; i++) (function(P) {
           // 26 Nov: ayatK = ayat belum diterjemah di KILANG · ayatB = ayat dalam bahan belum dibaca · kapalAyat = ayat dalam kapal menunggu · purata = vocab setiap ayat (kapal sudah dimuat)
           var J = LJ[P.b], srSet = {}, o = { kilang: 0, laci: 0, kapal: 0, arked: 0, baru: 0, phone: 0, ayatK: 0, ayatB: 0, kapalAyat: 0, purata: 4 }, x = P.mula, set = {}, min = -1, gi, id, p, q, jb, mi, nV = 0, nA = 0;
@@ -23363,8 +23405,9 @@
             for (q = 0; q < bank[id].length; q++) if (!set[kunciPasangan(bank[id][q].en, bank[id][q].bm)]) o.arked++;
           }
           if (nA >= 2) o.purata = Math.max(1, Math.round(nV / nA * 10) / 10);
-          out[P.b] = o; jK += o.kilang; jP += o.kapal; jL += o.laci; jA += o.arked; jM += o.baru;
+          out[P.b] = o;
         })(peta[i]);
+        for (i = 0; i < STA_B.length; i++) { ob = out[STA_B[i][0]]; if (ob) { jK += ob.kilang || 0; jP += ob.kapal || 0; jL += ob.laci || 0; jA += ob.arked || 0; jM += ob.baru || 0; } }
         STA.data = out; STA.at = Date.now(); STA.muat = false; STA.jK = jK; STA.jP = jP; STA.jL = jL; STA.jA = jA; STA.jM = jM; STA.mesej = '';
         staLencana(); staPanggil(cb);
       }).catch(function(e) { STA.muat = false; STA.mesej = 'Gagal kira: ' + ((e && e.message) || e); staPanggil(cb); });
@@ -23415,7 +23458,7 @@
         h += '<div style="display:table-row;"><div style="' + S0 + 'text-align:left;font-weight:bold;font-size:0.8rem;">' + b[1] + (ketatBlok(cpdDariLj(b[0])) ? '<div style="display:table;margin-top:3px;padding:1px 5px;background:#000;color:#fff;border-radius:4px;font-size:0.65rem;">DIKUNCI</div>' : '') + staLogoPhone(b[0], o.phone) + '</div>' +
           staSel(b[0], 'kilang', o.kilang, S0, BT) + staSel(b[0], 'laci', o.laci, S0, BT) + staSel(b[0], 'kapal', o.kapal, S0, BT) + staSel(b[0], 'arked', o.arked, S0, BT) + '</div>';
       }
-      h += '</div><div style="font-size:0.75rem;margin-top:6px;">Dikira ' + new Date(STA.at).toTimeString().slice(0, 5) + ' · tekan Segar untuk kira semula.</div>';
+      h += '</div><div style="font-size:0.75rem;margin-top:6px;">' + (KP.jenis === 'penuh' ? cskrip('kertas_penuh') : ('Dikira ' + new Date(STA.at).toTimeString().slice(0, 5) + ' · tekan Segar untuk kira semula.')) + '</div>';
       el('sta-isi').innerHTML = h;
     }
     // 24 Nov: LOGO APP PHONE di bawah nama bidang (lukisan CSS — tiada emoji) · tekan → app phone terus buka laci bidang itu
@@ -23451,7 +23494,7 @@
     };
     el('btn-go-sta').onclick = function() { if (currentUser) bukaSta(); };
     el('btn-sta-keluar').onclick = function() { bukaCoach(false); }; // 23 Nov: kembali ke COACH
-    el('btn-sta-segar').onclick = function() { STA.data = null; staLukis(); staKira(true, staLukis); };
+    el('btn-sta-segar').onclick = function() { if (KP.janji) return; kpSegarPenuh().then(staLukis); staLukis(); }; // 28 Dis: Segar = SEGAR kertas pantau
     // ══ COACH PANDUAN (25 Nov) — coach SAMBUNG di setiap bangunan ══
     //   Kotak COACH di bawah bar atas setiap page · beberapa babak (‹ Sebelum / Seterusnya ›) · ikut DATA sebenar page itu
     //   · butang terus ke peringkat seterusnya. Pai English: Listening = MINIT · bidang lain = vocab SR dalam game PALING RENDAH Arked bidang.
@@ -24093,7 +24136,7 @@
         if (Ps && Ps.b && Ps.b[2]) CPD.undurArk = Ps.b[1];
         if (!arkHal) el('btn-mini-undur').textContent = ada ? '‹ KEMBALI KE ' + nmA : cskrip('btn_undur_arked', { tempat: CPD.undurArk ? cpdNamaKe(Ps.b[0]) : nmA });
         // 26 Nov: ada kedai tutup → kira semula STATUS ALIRAN (paling kerap sekali seminit) supaya pelan stok ikut keadaan terkini
-        if (tutup && ARK_B && !STA.muat && Date.now() - (STA.at || 0) > 60000) staKira(true, function() { try { if (CPD.stokB === ARK_B) lukisKadMini(); } catch (e) {} });
+        if (tutup && ARK_B) kpSebahagianNanti(); // 28 Dis: kertas pantau — bidang yang ada kerja baru sahaja dikira semula
         try { cpdSegar(); } catch (e) {}
         return r;
       };
@@ -24418,9 +24461,274 @@
       r.kertas = r.fm <= r.fv && !r.dah; // bahagian KERTAS MUET lebih ketinggalan (dan masih ada kertas belum dikira hari ini)
       return r;
     }
-    // Lencana dikemas kini sendiri: 8 saat selepas buka app, kemudian setiap 30 minit (dan setiap kali STATUS dibuka)
-    setTimeout(function() { staKira(false); }, 8000);
-    setInterval(function() { if (currentUser && Date.now() - STA.at > 1800000) staKira(true); }, 60000);
+    // ══ KERTAS PANTAU (28 Dis) ══
+    //   Kerja pantau BERAT (STATUS ALIRAN 6 bidang + kiraan coach: stok ayat, kuliah, reasoning, vocab SR) hanya berjalan bila:
+    //   1. kertas belum wujud  2. kali pertama Coach dibuka pada hari coach baharu (mula 4 pagi)  3. pengguna tekan SEGAR.
+    //   Hasil disimpan dalam kertas: localStorage kr_kertas_{uid} + coach/kertas_pantau (simpanan). Coach, tab bar, kotak COACH,
+    //   STATUS ALIRAN dan Arked baca kertas sahaja.
+    //   SEGAR SEBAHAGIAN: tulisan Kindle ke koleksi sesuatu bidang menanda bidang itu KOTOR (kr_kertas_kotor_{uid}).
+    //   Bila page bertukar dan pengguna berhenti menekan 3 saat, bidang kotor SAHAJA dikira semula.
+    //   Bahan baru dari app phone hanya dikira selepas SEGAR atau esok pagi.
+    var KP = { d: null, muatJanji: null, janji: null, sebJanji: null, sebMasa: null, kotor: null, kotorUid: '', jenis: '', nama: '', mesej: '' };
+    var KP_B = ['writing', 'speaking', 'reading', 'pnkertas', 'reasoning', 'presenting'];
+    var KP_NAMA = { writing: 'Writing', speaking: 'Speaking', reading: 'Reading', pnkertas: 'Listening', reasoning: 'Reasoning', presenting: 'Presenting',
+      v: 'Vocab Kamus', ayat: 'Laci Bahasa', rs: 'Laci Reasoning', kuliah: 'Kuliah' };
+    // Kiraan coach yang berat (dulu dibaca setiap 15 minit dalam coachMuatData0)
+    var KP_BERAT = {
+      ayat: function() { return coachKira('bahasa_sr_queue'); },
+      kuliah: function() { return coachKira('fakta_sr_queue'); },
+      rs: function() { return rsKiraPeta(); },
+      presenting: function() { return arkKiraSR('presenting'); },
+      v: function() { return coachVocab(); },
+      writing: function() { return arkKiraSR('writing'); },
+      speaking: function() { return arkKiraSR('speaking'); },
+      reading: function() { return arkKiraSR('reading'); }
+    };
+    var KP_SEMUA_BERAT = ['ayat', 'kuliah', 'rs', 'presenting', 'v', 'writing', 'speaking', 'reading'];
+    function kpKunci() { return 'kr_kertas_' + currentUser.uid; }
+    function kpKunciKotor() { return 'kr_kertas_kotor_' + currentUser.uid; }
+    // Baca kertas: memori, kemudian Kindle (localStorage), kemudian Firebase (satu dokumen). Tiada → null.
+    function kpMuat() {
+      if (!currentUser) return Promise.resolve(null);
+      var uid = currentUser.uid, c = null;
+      if (KP.d && KP.d.uid === uid) return Promise.resolve(KP.d);
+      try { c = JSON.parse(localStorage.getItem(kpKunci()) || 'null'); } catch (e) { c = null; }
+      if (c && c.v === 1) { c.uid = uid; KP.d = c; return Promise.resolve(c); }
+      if (KP.muatJanji) return KP.muatJanji;
+      KP.muatJanji = kol0('coach').doc('kertas_pantau').get().then(function(s) {
+        var d = (s && s.exists) ? s.data() : null;
+        KP.muatJanji = null;
+        if (!currentUser || currentUser.uid !== uid) return null;
+        if (KP.d && KP.d.uid === uid) return KP.d; // segar penuh siap dahulu
+        if (d && d.v === 1) { d.uid = uid; KP.d = d; try { localStorage.setItem(kpKunci(), JSON.stringify(d)); } catch (e) {} return d; }
+        return null;
+      }, function() { KP.muatJanji = null; return null; });
+      return KP.muatJanji;
+    }
+    function kpSimpan() {
+      if (!currentUser || !KP.d) return;
+      var d = JSON.parse(JSON.stringify(KP.d));
+      delete d.uid;
+      try { localStorage.setItem(kpKunci(), JSON.stringify(d)); } catch (e) {}
+      kol0('coach').doc('kertas_pantau').set(d).catch(function() {});
+    }
+    function kpStaDari() { return { data: STA.data, at: STA.at, jK: STA.jK || 0, jP: STA.jP || 0, jL: STA.jL || 0, jA: STA.jA || 0, jM: STA.jM || 0 }; }
+    function kpStaTerap(x) {
+      if (!x || !x.data) return;
+      STA.data = x.data; STA.at = x.at || 0; STA.jK = x.jK || 0; STA.jP = x.jP || 0; STA.jL = x.jL || 0; STA.jA = x.jA || 0; STA.jM = x.jM || 0;
+      try { staLencana(); } catch (e) {}
+    }
+    // Masukkan kiraan berat ke dalam data coach (bentuk sama seperti dulu)
+    function kpCoachIsi(data, B) {
+      if (!data || !B) return data;
+      data.gameB = data.gameB || {};
+      if (B.hasOwnProperty('ayat')) data.ayat = B.ayat;
+      if (B.hasOwnProperty('kuliah')) data.kuliah = B.kuliah;
+      if (B.rs) { data.reasoning = B.rs.n; data.gameB.reasoning = B.rs.game; }
+      if (B.presenting) { data.presenting = B.presenting.n; data.gameB.presenting = B.presenting.game; }
+      if (B.writing) { data.tulis = B.writing.n; data.gameB.tulis = B.writing.game; }
+      if (B.speaking) { data.pentas = B.speaking.n; data.gameB.pentas = B.speaking.game; }
+      if (B.reading) { data.reading = B.reading.n; data.gameB.reading = B.reading.game; }
+      if (B.v) { data.vocab = B.v.n; data.vocabGame = B.v.game; data.gameB.vocab = B.v.game; }
+      return data;
+    }
+    function kpCoachTerap(B) {
+      var c;
+      if (coachDataAkhir) kpCoachIsi(coachDataAkhir, B);
+      try {
+        c = JSON.parse(localStorage.getItem(coachCacheKunci()) || 'null');
+        if (c) { kpCoachIsi(c, B); localStorage.setItem(coachCacheKunci(), JSON.stringify(c)); }
+      } catch (e) {}
+    }
+    function kpKiraBerat(senarai) {
+      var k = senarai || KP_SEMUA_BERAT, janji = [], i;
+      for (i = 0; i < k.length; i++) janji.push(KP_BERAT[k[i]]());
+      return Promise.all(janji).then(function(r) { var o = {}, j; for (j = 0; j < k.length; j++) o[k[j]] = r[j]; return o; });
+    }
+    function kpStaJanji(hanya) {
+      return new Promise(function(ok) { staKira0(hanya, function() { ok(!STA.mesej); }); });
+    }
+    // ── SEGAR PENUH: semua kiraan berat, sekali jalan ──
+    function kpSegarPenuh() {
+      if (!currentUser) return Promise.resolve(null);
+      if (KP.janji) return KP.janji;
+      var uid = currentUser.uid;
+      KP.jenis = 'penuh'; KP.mesej = '';
+      KP.kotor = {}; KP.kotorUid = uid; kpKotorSimpan(); // kerja yang berlaku semasa segar akan ditanda semula
+      kpLukisBaris();
+      KP.janji = Promise.all([kpKiraBerat(null), kpStaJanji(null)]).then(function(r) {
+        if (!currentUser || currentUser.uid !== uid) return null;
+        var d = (KP.d && KP.d.uid === uid) ? KP.d : { v: 1, uid: uid };
+        d.v = 1; d.uid = uid; d.berat = r[0]; d.at = Date.now();
+        if (r[1]) { d.sta = kpStaDari(); d.hariPenuh = coachHariId(); }
+        else KP.mesej = STA.mesej || 'STATUS ALIRAN gagal dikira';
+        KP.d = d;
+        kpSimpan(); kpCoachTerap(r[0]);
+        return d;
+      }).then(null, function(e) {
+        KP.mesej = String((e && e.message) || e || 'ralat');
+        return (KP.d && KP.d.uid === uid) ? KP.d : null;
+      }).then(function(d) {
+        KP.janji = null; KP.jenis = '';
+        kpSelepasKemas();
+        return d;
+      });
+      return KP.janji;
+    }
+    // Semak selepas Coach dilukis: hari coach baharu → segar penuh sekali; ada bidang kotor → segar sebahagian
+    function kpSemakHari() {
+      if (!currentUser || KP.janji) return;
+      kpMuat().then(function(K) {
+        if (!currentUser || KP.janji) return;
+        if (!K || K.hariPenuh !== coachHariId()) kpSegarPenuh();
+        else if (kpKotorAda()) kpSebahagianNanti();
+        kpLukisBaris();
+      });
+    }
+    // ── BIDANG KOTOR (kerja dibuat di Kindle) ──
+    function kpKotorMuat() {
+      if (!currentUser) return {};
+      if (KP.kotor && KP.kotorUid === currentUser.uid) return KP.kotor;
+      var k = null;
+      try { k = JSON.parse(localStorage.getItem(kpKunciKotor()) || 'null'); } catch (e) { k = null; }
+      KP.kotor = (k && typeof k === 'object') ? k : {}; KP.kotorUid = currentUser.uid;
+      return KP.kotor;
+    }
+    function kpKotorSimpan() { if (!currentUser) return; try { localStorage.setItem(kpKunciKotor(), JSON.stringify(KP.kotor || {})); } catch (e) {} }
+    function kpKotorAda() { var k = kpKotorMuat(), x; for (x in k) if (k.hasOwnProperty(x)) return true; return false; }
+    var KP_PETA = null, KP_PETA_COACH = null;
+    function kpBinaPeta() {
+      var i, m, b, ahli, J;
+      KP_PETA = { bahasa_sr_queue: ['ayat'], fakta_sr_queue: ['kuliah'], reasoning_drawer: ['rs'] }; KP_PETA_COACH = {};
+      function tambah(p, n, x) { if (!n) return; if (!p.hasOwnProperty(n)) p[n] = []; if (p[n].indexOf(x) < 0) p[n].push(x); }
+      for (i = 0; i < KP_B.length; i++) {
+        b = KP_B[i]; ahli = LJ_AHLI[b] || [b];
+        for (m = 0; m < ahli.length; m++) {
+          J = LJ[ahli[m]]; if (!J) continue;
+          tambah(KP_PETA, J.sr, b); tambah(KP_PETA, J.soalan, b); tambah(KP_PETA, J.kapal, b);
+          tambah(KP_PETA_COACH, J.baca, b);
+        }
+      }
+    }
+    // Koleksi yang ditulis → bidang / kiraan yang perlu dikira semula
+    function kpPetaKunci(col, id) {
+      var j, m;
+      if (!KP_PETA) kpBinaPeta();
+      if (col === 'game_bank') { j = ljJenisKapal(id); j = ARK_BID_DARI[j] || j; return (j && KP_B.indexOf(j) >= 0) ? [j] : []; }
+      if (/^game_sr/.test(col)) { m = /_(writing|speaking|reading|pnkertas|reasoning|presenting)$/.exec(col); return [m ? m[1] : 'v']; }
+      if (col === 'coach') return KP_PETA_COACH.hasOwnProperty(id) ? KP_PETA_COACH[id] : [];
+      return KP_PETA.hasOwnProperty(col) ? KP_PETA[col] : [];
+    }
+    function kpTanda(ref) {
+      try {
+        if (!currentUser || !ref || !ref.path) return;
+        var p = String(ref.path).split('/'), a, i, k, baru = false;
+        if (p[0] !== 'users' || p[1] !== currentUser.uid || p.length < 4) return;
+        a = kpPetaKunci(p[2], p[3]);
+        if (!a.length) return;
+        k = kpKotorMuat();
+        for (i = 0; i < a.length; i++) if (!k[a[i]]) { k[a[i]] = 1; baru = true; }
+        if (baru) kpKotorSimpan();
+      } catch (e) {}
+    }
+    // Pasang penanda pada setiap tulisan Firebase dari Kindle (set / update / delete / add / batch / transaksi)
+    (function() {
+      function balut(o, m, ambilRef) {
+        var asal = o && o[m];
+        if (typeof asal !== 'function' || asal.__kp) return;
+        var f = function() { kpTanda(ambilRef(this, arguments)); return asal.apply(this, arguments); };
+        f.__kp = 1;
+        o[m] = f;
+      }
+      function refIni(t) { return t; }
+      function refArg(t, a) { return a[0]; }
+      function refBaru(t) { return { path: (t && t.path) + '/baru' }; }
+      try {
+        var cr = db.collection('kr_kp_uji'), dr = cr.doc('x'), pD = Object.getPrototypeOf(dr), pC = Object.getPrototypeOf(cr), b0 = db.batch, t0 = db.runTransaction;
+        if (pD && pD !== Object.prototype) { balut(pD, 'set', refIni); balut(pD, 'update', refIni); balut(pD, 'delete', refIni); }
+        if (pC && pC !== Object.prototype) balut(pC, 'add', refBaru);
+        if (typeof b0 === 'function' && !b0.__kp) {
+          db.batch = function() { var b = b0.apply(db, arguments); balut(b, 'set', refArg); balut(b, 'update', refArg); balut(b, 'delete', refArg); return b; };
+          db.batch.__kp = 1;
+        }
+        if (typeof t0 === 'function' && !t0.__kp) {
+          db.runTransaction = function(fn) {
+            var a = [].slice.call(arguments);
+            a[0] = function(tx) { balut(tx, 'set', refArg); balut(tx, 'update', refArg); balut(tx, 'delete', refArg); return fn.apply(this, arguments); };
+            return t0.apply(db, a);
+          };
+          db.runTransaction.__kp = 1;
+        }
+      } catch (e) {}
+    })();
+    // ── SEGAR SEBAHAGIAN: bidang kotor sahaja ──
+    function kpSebahagian() {
+      KP.sebMasa = null;
+      if (!currentUser || KP.janji || KP.sebJanji) return;
+      var k = kpKotorMuat(), senarai = [], sta = [], brt = [], nama = [], x, i, uid = currentUser.uid;
+      for (x in k) if (k.hasOwnProperty(x)) senarai.push(x);
+      if (!senarai.length || !KP.d || KP.d.uid !== uid || !KP.d.berat || !KP.d.sta) return; // tiada kertas penuh: tunggu segar penuh
+      if (!STA.data) kpStaTerap(KP.d.sta);
+      KP.kotor = {}; kpKotorSimpan();
+      for (i = 0; i < senarai.length; i++) {
+        x = senarai[i];
+        if (KP_B.indexOf(x) >= 0) sta.push(x);
+        if (KP_BERAT.hasOwnProperty(x)) brt.push(x);
+        if (KP_NAMA[x] && nama.indexOf(KP_NAMA[x]) < 0) nama.push(KP_NAMA[x]);
+      }
+      KP.jenis = 'sebahagian'; KP.nama = nama.join(', '); KP.mesej = '';
+      kpLukisBaris();
+      KP.sebJanji = Promise.all([brt.length ? kpKiraBerat(brt) : {}, sta.length ? kpStaJanji(sta) : false]).then(function(r) {
+        if (!currentUser || currentUser.uid !== uid || !KP.d) return;
+        var y;
+        for (y in r[0]) if (r[0].hasOwnProperty(y)) KP.d.berat[y] = r[0][y];
+        if (r[1]) KP.d.sta = kpStaDari();
+        else if (sta.length) for (i = 0; i < sta.length; i++) kpKotorMuat()[sta[i]] = 1; // STATUS gagal: cuba lagi kemudian
+        KP.d.at = Date.now();
+        kpKotorSimpan(); kpSimpan(); kpCoachTerap(r[0]);
+      }).then(null, function() {
+        for (i = 0; i < senarai.length; i++) kpKotorMuat()[senarai[i]] = 1;
+        kpKotorSimpan();
+      }).then(function() {
+        KP.sebJanji = null; KP.jenis = ''; KP.nama = '';
+        kpSelepasKemas();
+      });
+    }
+    // Jadualkan segar sebahagian: 3 saat selepas pengguna berhenti menekan (supaya tidak berebut dengan ketukan)
+    function kpSebahagianNanti() {
+      if (!currentUser || !kpKotorAda()) return;
+      if (KP.sebMasa) clearTimeout(KP.sebMasa);
+      KP.sebMasa = setTimeout(kpSebahagian, 3000);
+    }
+    function kpTunda() { if (KP.sebMasa) { clearTimeout(KP.sebMasa); KP.sebMasa = setTimeout(kpSebahagian, 3000); } }
+    document.addEventListener('mousedown', kpTunda, true);
+    document.addEventListener('touchstart', kpTunda, true);
+    document.addEventListener('keydown', kpTunda, true);
+    (function() { var ss = window.showScreen; if (typeof ss === 'function') window.showScreen = function() { var r = ss.apply(this, arguments); try { kpSebahagianNanti(); } catch (e) {} return r; }; })();
+    // Selepas kertas berubah: lukis semula page yang sedang dibuka
+    function kpSelepasKemas() {
+      kpLukisBaris();
+      try { staLencana(); } catch (e) {}
+      try { if (el('screen-coach').className.indexOf('active') >= 0 && coachDataAkhir) coachLukis(coachDataAkhir); } catch (e) {}
+      try { if (el('screen-sta').className.indexOf('active') >= 0) staLukis(); } catch (e) {}
+      try { if (el('screen-mini').className.indexOf('active') >= 0) lukisKadMini(); } catch (e) {}
+      try { cpdSegar(); } catch (e) {}
+    }
+    // Baris kertas di atas page Coach
+    function kpLukisBaris() {
+      var b = el('coach-kertas-teks'), t = el('btn-coach-segar'), n = el('coach-kertas-nota'), s;
+      if (!b || !t) return;
+      if (KP.jenis === 'penuh') s = cskrip((KP.d && KP.d.berat) ? 'kertas_penuh' : 'kertas_kosong');
+      else if (KP.jenis === 'sebahagian') s = cskrip('kertas_sebahagian', { bidang: KP.nama });
+      else if (KP.mesej) s = cskrip('kertas_gagal', { sebab: KP.mesej });
+      else if (KP.d && KP.d.at && currentUser && KP.d.uid === currentUser.uid) s = cskrip('kertas_ada', { masa: pkTarikh(KP.d.at) });
+      else s = cskrip('kertas_belum');
+      b.textContent = s;
+      if (n) n.textContent = cskrip('kertas_nota');
+      t.disabled = KP.jenis === 'penuh';
+      t.textContent = cskrip(KP.jenis === 'penuh' ? 'btn_kertas_jalan' : 'btn_kertas_segar');
+    }
+    el('btn-coach-segar').onclick = function() { if (!currentUser || KP.janji) return; kpSegarPenuh(); bukaCoach(true); };
     el('btn-lpf-coach').onclick = function() { bukaCoach(false); };
     // 22 Nov: UNDUR dari KILANG → bangunan sumber (titik yang betul)
     var KL_SUMBER = {
