@@ -538,25 +538,15 @@
     <!-- RECAP: selepas F2 → setiap ayat: tunjuk satu bahasa, sebut terjemahan (tersorok), UNHIDE, kemudian sebaliknya -->
     <button id="btn-recap" class="btn" style="margin-top:8px;">RECAP: OFF</button>
     <button id="btn-recap-mula" class="btn" style="margin-top:4px;">RECAP MULA: B. INGGERIS</button>
-    <!-- KEYBOARD SENDIRI — ON: Kindle (papan kekunci atas skrin) | OFF: laptop. Simpan dalam peranti ini sahaja -->
-    <button id="btn-kb-sendiri" class="btn" style="margin-top:4px;">KEYBOARD SENDIRI: ON</button>
+    <!-- KEYBOARD — AUTO (asal): app kesan Kindle atau laptop | ON: paksa papan kekunci atas skrin | OFF: paksa keyboard laptop.
+         Simpan dalam peranti ini sahaja. 29 Dis: label dan logik dalam modul PAPAN KEKUNCI SENDIRI (hujung fail). -->
+    <button id="btn-kb-sendiri" class="btn" style="margin-top:4px;">KEYBOARD: AUTO</button>
     <script>
     (function() {
       var btn = document.getElementById('btn-kb-sendiri');
       if (!btn) return;
-      function on() { try { return localStorage.getItem('kb_sendiri_mati') !== '1'; } catch (e) { return true; } }
-      function terap() {
-        var o = on();
-        btn.textContent = o ? 'KEYBOARD SENDIRI: ON' : 'KEYBOARD SENDIRI: OFF (LAPTOP)';
-        btn.className = o ? 'btn-sm on' : 'btn-sm';
-      }
-      terap();
-      btn.addEventListener('click', function() {
-        var baru = !on();
-        if (window.kbSendiriTetap) window.kbSendiriTetap(baru);
-        else { try { localStorage.setItem('kb_sendiri_mati', baru ? '0' : '1'); } catch (e) {} }
-        terap();
-      });
+      // Tekan: AUTO, kemudian ON, kemudian OFF (LAPTOP), kemudian balik ke AUTO
+      btn.addEventListener('click', function() { if (window.kbSendiriTukar) window.kbSendiriTukar(); });
     })();
     </script>
     <button id="btn-logout" class="btn" style="display:none;">Logout</button>
@@ -25392,8 +25382,27 @@
       return !!JENIS_TEKS[t] && el.style.display !== 'none';
     }
     // KEYBOARD SENDIRI OFF (laptop) → kotak taip biasa, guna keyboard fizikal
-    var kbMati = false;
-    try { kbMati = localStorage.getItem('kb_sendiri_mati') === '1'; } catch (x) {}
+    // 29 Dis: TIGA MOD (simpan dalam peranti ini sahaja):
+    //   AUTO (asal) → app kesan sendiri. Teka awal: pelayar Kindle / tiada tetikus = KINDLE; ada tetikus atau trackpad = LAPTOP.
+    //                 Pengesahan: tekanan keyboard fizikal sebenar dalam kotak taip = LAPTOP (disimpan). Tekanan dari papan
+    //                 kekunci sendiri (kbPicu) dan keyboard Kindle (data-kb-asal) tidak dikira.
+    //   ON  → paksa papan kekunci atas skrin.   OFF → paksa keyboard laptop.
+    var KB_MOD = 'kr_kb_mod', KB_KESAN = 'kr_kb_kesan';
+    var kbPicu = false; // true semasa papan kekunci sendiri sedang hantar tekanan tiruan
+    function kbBaca(k) { try { return localStorage.getItem(k) || ''; } catch (x) { return ''; } }
+    function kbTulis(k, v) { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch (x) {} }
+    function kbMod() { var m = kbBaca(KB_MOD); return (m === 'on' || m === 'off') ? m : 'auto'; }
+    function kbTeka() {
+      var ua = navigator.userAgent || '';
+      if (/Kindle|Silk/i.test(ua)) return 'kindle';
+      try {
+        if (window.matchMedia && (window.matchMedia('(pointer: fine)').matches || window.matchMedia('(any-pointer: fine)').matches)) return 'laptop';
+      } catch (x) {}
+      return 'kindle'; // tidak pasti → anggap Kindle supaya papan kekunci tidak hilang
+    }
+    var kbKesan = kbBaca(KB_KESAN) === 'laptop' ? 'laptop' : kbTeka();
+    function kiraMati() { var m = kbMod(); return m === 'off' || (m === 'auto' && kbKesan === 'laptop'); }
+    var kbMati = kiraMati();
     // Pulangkan semua kotak taip kepada asal (buang readonly & inputmode yang KITA letak sahaja)
     function lepaskanSemua() {
       var s = document.querySelectorAll('[data-kb-sedia]');
@@ -25408,17 +25417,52 @@
         el.removeAttribute('data-kb-asal');
       }
     }
-    window.kbSendiriTetap = function(hidup) {
-      kbMati = !hidup;
-      try { localStorage.setItem('kb_sendiri_mati', kbMati ? '1' : '0'); } catch (x) {}
-      if (kbMati) {
-        if (elAktif) tutup();
-        lepaskanSemua();
-      } else {
-        var sm = document.querySelectorAll('input, textarea');
-        for (var j = 0; j < sm.length; j++) sediakan(sm[j]);
+    // Terap mod semasa: tutup / buka papan kekunci sendiri pada semua kotak taip, dan kemas kini butang di Menu
+    function kbTerap() {
+      var mati = kiraMati();
+      if (mati !== kbMati) {
+        kbMati = mati;
+        if (kbMati) {
+          if (elAktif) tutup();
+          lepaskanSemua();
+        } else {
+          var sm = document.querySelectorAll('input, textarea');
+          for (var j = 0; j < sm.length; j++) sediakan(sm[j]);
+        }
       }
+      kbLabel();
+    }
+    function kbLabel() {
+      var btn = document.getElementById('btn-kb-sendiri'), m = kbMod();
+      if (!btn) return;
+      if (m === 'on') btn.textContent = 'KEYBOARD SENDIRI: ON';
+      else if (m === 'off') btn.textContent = 'KEYBOARD SENDIRI: OFF (LAPTOP)';
+      else btn.textContent = kbKesan === 'laptop' ? 'KEYBOARD: AUTO (LAPTOP DIKESAN)' : 'KEYBOARD: AUTO (KINDLE DIKESAN)';
+      btn.className = kbMati ? 'btn-sm' : 'btn-sm on';
+    }
+    // Butang Menu: AUTO, kemudian ON, kemudian OFF, kemudian AUTO (masuk AUTO = teka semula dari awal)
+    window.kbSendiriTukar = function() {
+      var m = kbMod();
+      if (m === 'auto') kbTulis(KB_MOD, 'on');
+      else if (m === 'on') kbTulis(KB_MOD, 'off');
+      else { kbTulis(KB_MOD, ''); kbTulis(KB_KESAN, ''); kbKesan = kbTeka(); }
+      kbTerap();
     };
+    // Kekal untuk kod lama: hidup = paksa ON, mati = paksa OFF
+    window.kbSendiriTetap = function(hidup) { kbTulis(KB_MOD, hidup ? 'on' : 'off'); kbTerap(); };
+    // Pengesahan LAPTOP: tekanan keyboard fizikal sebenar dalam kotak taip (mod AUTO sahaja)
+    document.addEventListener('keydown', function(e) {
+      if (kbPicu || !e || e.isTrusted === false) return;
+      if (kbKesan === 'laptop' || kbMod() !== 'auto') return;
+      var t = e.target, k = e.key || '';
+      if (!t || (t.tagName !== 'INPUT' && t.tagName !== 'TEXTAREA')) return;
+      if (t.getAttribute('data-kb-asal') === '1') return; // keyboard Kindle sendiri sedang diguna
+      if (e.keyCode === 229 || k === 'Unidentified' || k === 'Process') return;
+      if (k.length !== 1 && k !== 'Backspace') return; // huruf, nombor, simbol atau Padam sahaja
+      kbKesan = 'laptop';
+      kbTulis(KB_KESAN, 'laptop');
+      kbTerap(); // readonly dibuang sebelum huruf masuk, jadi huruf pertama tidak hilang
+    }, true);
     function sediakan(el) {
       if (kbMati) return;
       if (!bolehGuna(el) || el.getAttribute('data-kb-sedia')) return;
@@ -25489,7 +25533,8 @@
       try { ev = new KeyboardEvent(jenis, { key: key, bubbles: true, cancelable: true }); }
       catch (x) { ev = document.createEvent('Event'); ev.initEvent(jenis, true, true); try { ev.key = key; } catch (y) {} }
       try { Object.defineProperty(ev, 'keyCode', { get: function() { return key === 'Enter' ? 13 : 0; } }); } catch (x) {}
-      return el.dispatchEvent(ev); // false kalau handler panggil preventDefault()
+      kbPicu = true;
+      try { return el.dispatchEvent(ev); } finally { kbPicu = false; } // false kalau handler panggil preventDefault()
     }
     // Kotak readonly tiada kursor → sentiasa taip/padam di HUJUNG teks (lebih laju, tiada kira kedudukan kursor)
     function tatalBawah(el) {
@@ -26084,6 +26129,7 @@
     document.addEventListener('mousedown', sediakanSasaran, true);
     var semua = document.querySelectorAll('input, textarea');
     for (var i = 0; i < semua.length; i++) sediakan(semua[i]);
+    kbLabel(); // 29 Dis: tunjuk mod keyboard di butang Menu
 
     document.addEventListener('focusin', function(e) {
       var el = e.target;
