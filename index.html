@@ -4197,6 +4197,39 @@
       if (e.key === 'Enter') cubaLoginPin();
     };
     document.getElementById('btn-logout').onclick = function() { auth.signOut(); };
+    // 29 Dis: KEKUNCI ENTER di laptop = tekan SETERUSNYA pada skrin main laci (Laci Fakta, Bahasa, MUET, Reasoning ...).
+    //   Tidak berjalan bila sedang menaip (input / textarea), bila Enter ditahan, bila butang tersembunyi,
+    //   atau bila ada popup yang menutup butang. Klik melalui b.click() supaya semua kunci dan pemeriksa klik sedia ada tetap berjalan.
+    (function() {
+      function terlihat(b) {
+        if (!b || b.disabled || b.offsetParent === null) return false;
+        var r = b.getBoundingClientRect(), w = window.innerWidth || document.documentElement.clientWidth || 0,
+          h = window.innerHeight || document.documentElement.clientHeight || 0, x, y, a, s;
+        if (r.width < 1 || r.height < 1 || !w || !h) return false;
+        if (r.bottom > 0 && r.top < h && r.right > 0 && r.left < w) {
+          x = (Math.max(r.left, 0) + Math.min(r.right, w)) / 2;
+          y = (Math.max(r.top, 0) + Math.min(r.bottom, h)) / 2;
+          a = document.elementFromPoint(x, y);
+          return !!a && (a === b || b.contains(a));
+        }
+        // Butang di luar skrin (perlu scroll): pastikan tiada popup di tengah skrin
+        a = document.elementFromPoint(w / 2, h / 2);
+        s = document.getElementById('screen-play');
+        return !!a && !!s && s.contains(a);
+      }
+      document.addEventListener('keydown', function(e) {
+        var t = e.target || {}, s, b;
+        if (e.key !== 'Enter' && e.keyCode !== 13) return;
+        if (e.repeat || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+        if (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || '') || t.isContentEditable) return;
+        s = document.getElementById('screen-play');
+        if (!s || (' ' + s.className + ' ').indexOf(' active ') < 0) return;
+        b = document.getElementById('btn-next');
+        if (!terlihat(b)) return;
+        if (e.preventDefault) e.preventDefault();
+        b.click();
+      }, false);
+    })();
     // 17 Nov: TOP BAR MENU — Logout · Layout Setting · Azan (butang Test Azan dipindah dari bucu skrin ke top bar menu)
     (function() {
       var $ = function(id) { return document.getElementById(id); };
