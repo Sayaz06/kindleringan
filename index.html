@@ -767,7 +767,7 @@
       <div id="taip-ayat-status" style="font-size:0.72rem;text-align:center;min-height:1.2em;padding:2px 0;"></div>
     </div>
     <div class="btn-row">
-      <button id="btn-back-menu" class="btn-sm btn-menu">Menu</button>
+      <button id="btn-back-menu" class="btn-sm btn-menu">Back</button>
       <button id="btn-flip" class="btn-sm">Flip</button>
       <button id="btn-tips" class="btn-sm">Tips</button>
       <button id="btn-hide-kurung" class="btn-sm">Show ( )</button>
@@ -987,9 +987,15 @@
     var qjqMaksudIdx = 0;
     var QURAN_AYAT_PER_SESI = 10;
 
+    // 30 Dis: page sebelum skrin main laci dibuka (untuk butang Back)
+    var skrinSebelumLaci = '';
     function showScreen(id) {
       // 17 Nov: SUPLEMEN (KETAT) terlepas → semua laci, ARKED, game, Pawagam, Pentas, Perpustakaan, Dewan Tulis DIKUNCI
       if (window.supHalang && window.supHalang(id)) return;
+      if (id === 'screen-play') {
+        var kini = document.querySelector('.screen.active');
+        if (kini && kini.id && kini.id !== 'screen-play') skrinSebelumLaci = kini.id;
+      }
       var screens = document.querySelectorAll('.screen');
       for (var i = 0; i < screens.length; i++) {
         screens[i].className = 'screen';
@@ -5325,9 +5331,21 @@
     if (_btnLaciPtK) _btnLaciPtK.onclick = function() { startLaciWriting('ptkertas'); };
     var _btnLaciPnK = document.getElementById('btn-go-laci-pnkertas');
     if (_btnLaciPnK) _btnLaciPnK.onclick = function() { startLaciWriting('pnkertas'); };
+    // 30 Dis: BACK (dulu Menu) = kembali ke page sebelum laci dibuka, untuk semua laci (Bahasa, Fakta, MUET, Writing ...).
+    //   Page tab game (DRAWER, KILANG, HARBOUR, ARCADE, SHOP, EXCHANGE, COACH) dibuka semula melalui tabnya supaya maklumat terkini.
+    //   Panduan Laci Fakta dibuka semula. Page lain ditunjuk semula. Tiada rekod / page log masuk → Menu.
+    var BACK_TAB = { 'screen-lc': 'lc', 'screen-kilang': 'kl', 'screen-gbank': 'pos', 'screen-mini': 'mini', 'screen-kd': 'kd', 'screen-mx': 'mx', 'screen-coach': 'coach' };
     document.getElementById('btn-back-menu').onclick = function() {
       isLoading = false;
-      showScreen('screen-menu');
+      var ke = skrinSebelumLaci, tab;
+      skrinSebelumLaci = '';
+      if (!ke || ke === 'screen-login' || !document.getElementById(ke)) { showScreen('screen-menu'); return; }
+      if (BACK_TAB.hasOwnProperty(ke)) {
+        tab = document.querySelector('[data-gm-tab="' + BACK_TAB[ke] + '"]');
+        if (tab) { tab.click(); return; }
+      }
+      if (ke === 'screen-play-pokok' && typeof pkBukaPanduan === 'function') { pkBukaPanduan(false); return; }
+      showScreen(ke);
     };
 
     // ══ SR BEBAS (Bahasa) ══
