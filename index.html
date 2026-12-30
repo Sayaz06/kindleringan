@@ -512,6 +512,8 @@
     <!-- GAME — Pelabuhan (bank perkataan) + mini game (Padan, Jutawan) + Exchange · 18 Nov: paling atas, hitam -->
     <button id="btn-go-game" class="btn btn-primary">[ GAME ]</button>
     <button id="btn-go-ib-tasbih" class="btn btn-primary">[ COUNTDOWN TASBIH ]</button>
+    <!-- 30 Dis: LATIHAN MEMANAH — TARIK 8 saat (skrin hitam), LEPAS 8 saat (skrin putih), 8 pusingan -->
+    <button id="btn-go-mph" class="btn btn-primary">[ LATIHAN MEMANAH ]</button>
     <button id="btn-go-bahasa" class="btn" style="display:none;">Laci Bahasa</button>
     <!-- Ulang SR Bahasa tanpa had (atas → bawah, pusing semula) — TIADA kesan pada jadual SR -->
     <button id="btn-go-sr-bebas" class="btn">SR Bebas (Bahasa)</button>
@@ -652,6 +654,91 @@
       <div id="ib-reset-err" style="font-size:0.78rem;margin-top:8px;min-height:1em;font-weight:bold;"></div>
     </div>
   </div>
+
+  <!-- 30 Dis: LATIHAN MEMANAH
+       Satu pusingan = TARIK dan tahan 8 saat (seluruh skrin HITAM), kemudian LEPAS dan tahan 8 saat (seluruh skrin PUTIH).
+       8 pusingan (lebih kurang 2 minit 8 saat), kemudian berhenti sendiri. Tekan MULA untuk ulang.
+       Lapisan #mph-lapis menutup seluruh skrin semasa latihan. Page bertukar (contoh kunci azan) = latihan berhenti. -->
+  <style>
+    #mph-lapis { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 2147480000; background: #fff; color: #000; text-align: center; overflow: hidden; }
+    #mph-lapis.mph-tarik { background: #000; color: #fff; }
+    #mph-fasa { font-size: 3.4rem; font-weight: bold; letter-spacing: 6px; margin-top: 22%; }
+    #mph-tahan { font-size: 1.3rem; font-weight: bold; margin-top: 4px; }
+    #mph-saat { font-size: 6rem; font-weight: bold; line-height: 1.1; margin-top: 14px; }
+    #mph-pusingan { font-size: 1.3rem; font-weight: bold; margin-top: 12px; }
+    #btn-mph-henti { margin-top: 40px; padding: 10px 24px; font-size: 1rem; font-weight: bold; border: 3px solid #000; background: #fff; color: #000; border-radius: 8px; font-family: inherit; cursor: pointer; }
+    #mph-lapis.mph-tarik #btn-mph-henti { border-color: #fff; background: #000; color: #fff; }
+  </style>
+  <div id="screen-mph" class="screen">
+    <div class="status-bar">LATIHAN MEMANAH</div>
+    <div style="font-size:1rem;line-height:1.5;margin:10px 0;">
+      Satu pusingan: <b>TARIK</b> dan tahan 8 saat. Seluruh skrin jadi hitam.<br>
+      Kemudian <b>LEPAS</b> dan tahan 8 saat. Seluruh skrin jadi putih.<br>
+      Latihan ini ada 8 pusingan, lebih kurang 2 minit 8 saat, kemudian berhenti sendiri.<br>
+      Tekan MULA untuk mula. Untuk ulang, tekan MULA sekali lagi.
+    </div>
+    <div id="mph-hasil" style="font-size:1.1rem;font-weight:bold;margin:8px 0;min-height:1.2em;"></div>
+    <button id="btn-mph-mula" class="btn btn-primary">MULA</button>
+    <button id="btn-mph-balik" class="btn" style="margin-top:8px;">KEMBALI KE MENU</button>
+  </div>
+  <div id="mph-lapis">
+    <div id="mph-fasa"></div>
+    <div id="mph-tahan">TAHAN</div>
+    <div id="mph-saat"></div>
+    <div id="mph-pusingan"></div>
+    <button type="button" id="btn-mph-henti">BERHENTI</button>
+  </div>
+  <script>
+  (function() {
+    var MPH_FASA_MS = 8000;  // tempoh TARIK dan tempoh LEPAS
+    var MPH_PUSINGAN = 8;    // bilangan pusingan
+    var mphMula = 0, mphPemasa = null, mphFasaAkhir = -1, mphSaatAkhir = -1;
+    function $(id) { return document.getElementById(id); }
+    function mphTulis(id, t) { var e = $(id); if (e && e.textContent !== t) e.textContent = t; }
+    function mphAktif() { var s = $('screen-mph'); return !!s && (' ' + s.className + ' ').indexOf(' active ') >= 0; }
+    function mphTutup() {
+      if (mphPemasa) { clearInterval(mphPemasa); mphPemasa = null; }
+      $('mph-lapis').style.display = 'none';
+      $('mph-lapis').className = '';
+      mphFasaAkhir = -1; mphSaatAkhir = -1;
+    }
+    function mphLukis() {
+      if (!mphAktif()) { mphTutup(); return; } // page bertukar: latihan berhenti
+      var lalu = (new Date()).getTime() - mphMula;
+      var fasa = Math.floor(lalu / MPH_FASA_MS); // 0 = TARIK pusingan 1, 1 = LEPAS pusingan 1, 2 = TARIK pusingan 2 ...
+      if (fasa >= MPH_PUSINGAN * 2) {
+        mphTutup();
+        mphTulis('mph-hasil', 'Selesai. ' + MPH_PUSINGAN + ' pusingan siap. Tekan MULA untuk ulang.');
+        return;
+      }
+      var tarik = fasa % 2 === 0;
+      var baki = Math.ceil((MPH_FASA_MS * (fasa + 1) - lalu) / 1000);
+      if (fasa !== mphFasaAkhir) {
+        mphFasaAkhir = fasa;
+        $('mph-lapis').className = tarik ? 'mph-tarik' : '';
+        mphTulis('mph-fasa', tarik ? 'TARIK' : 'LEPAS');
+        mphTulis('mph-pusingan', 'Pusingan ' + (Math.floor(fasa / 2) + 1) + ' daripada ' + MPH_PUSINGAN);
+      }
+      if (baki !== mphSaatAkhir) { mphSaatAkhir = baki; mphTulis('mph-saat', String(baki)); }
+    }
+    function mphMulakan() {
+      mphTutup();
+      mphTulis('mph-hasil', '');
+      mphMula = (new Date()).getTime();
+      $('mph-lapis').style.display = 'block';
+      mphLukis();
+      mphPemasa = setInterval(mphLukis, 250);
+    }
+    $('btn-go-mph').onclick = function() { mphTutup(); mphTulis('mph-hasil', ''); showScreen('screen-mph'); };
+    $('btn-mph-mula').onclick = mphMulakan;
+    $('btn-mph-balik').onclick = function() { mphTutup(); showScreen('screen-menu'); };
+    $('btn-mph-henti').onclick = function() {
+      var p = Math.floor(((new Date()).getTime() - mphMula) / MPH_FASA_MS / 2) + 1;
+      mphTutup();
+      mphTulis('mph-hasil', 'Dihentikan pada pusingan ' + Math.min(p, MPH_PUSINGAN) + ' daripada ' + MPH_PUSINGAN + '. Tekan MULA untuk mula semula.');
+    };
+  })();
+  </script>
 
   <div id="screen-play" class="screen">
     <div class="status-bar" id="play-status">—</div>
