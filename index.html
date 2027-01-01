@@ -5142,59 +5142,65 @@
       PKPETA.kunci = kunci;
       var d = pkLaci(c.drawerId);
       if (!d) { el.style.display = 'none'; return; }
-      var P = pkPokok(d.topicId), isi = pkIsi(d), anak = P.anak[d.id] || [], h = '', i, j, k, x;
-      var siap = {}, hf = d.hafal || {};
-      for (i = 0; i < (hf.isiSiap || []).length; i++) siap[String(hf.isiSiap[i])] = 1;
-      // Kedudukan fakta dalam bab
+      // 1 Jan malam: gaya labah-labah macam app phone, SATU arah sahaja — induk di KIRI, fakta semasa (kepala) di KANAN,
+      // garis dari isi induk ke fakta semasa. Fakta teratas (tiada induk): kotak fakta semasa sahaja.
+      var P = pkPokok(d.topicId), isi = pkIsi(d), h = '', i, k, x;
       var ke = 0;
       for (i = 0; i < P.berisi.length; i++) if (P.berisi[i].id === d.id) { ke = i + 1; break; }
       var namaBab = (activeTopic && activeTopic.id === d.topicId ? activeTopic.name : PK.namaBab[d.topicId]) || '';
-      h += '<div style="margin-bottom:4px;"><span style="background:#000;color:#fff;font-weight:bold;font-size:0.72rem;letter-spacing:0.1em;padding:1px 8px;border-radius:8px;">PETA</span>' +
-        '<span style="font-size:0.72rem;margin-left:6px;">' + (ke ? 'Fakta ke-' + ke + ' daripada ' + P.berisi.length + ' dalam bab' : 'Bab ' + pkEsc(namaBab)) + '</span></div>';
-      // Jalan: bab › induk › ... › fakta ini
-      var jalan = [], id = P.induk[d.id], jaga = 0;
-      while (id && id !== '_akar' && jaga < 12) { x = pkLaci(id); if (!x) break; jalan.unshift(pkPetaPendek(x.title || 'Fakta', 38)); id = P.induk[id]; jaga++; }
-      if (namaBab) jalan.unshift(pkPetaPendek(namaBab, 38));
-      h += '<div style="font-size:0.72rem;line-height:1.35;color:#333;margin:0 0 6px;">';
-      for (i = 0; i < jalan.length; i++) h += pkEsc(jalan[i]) + ' &rsaquo; ';
-      h += '<b style="color:#000;">' + pkEsc(pkPetaPendek(d.title || 'Fakta', 60)) + '</b></div>';
-      // Kotak fakta ini
-      h += '<div style="border:3px solid #000;border-radius:10px;padding:6px 8px;">';
-      h += '<div style="font-weight:bold;font-size:0.9rem;line-height:1.3;border-bottom:1px dashed #000;padding-bottom:4px;margin-bottom:2px;">' + pkEsc(d.title || 'Fakta') + '</div>';
-      var fidAda = {};
+      h += '<div style="margin-bottom:6px;"><span style="background:#000;color:#fff;font-weight:bold;font-size:0.72rem;letter-spacing:0.1em;padding:1px 8px;border-radius:8px;">PETA</span>' +
+        '<span style="font-size:0.72rem;margin-left:6px;">' + (ke ? 'Fakta ke-' + ke + ' daripada ' + P.berisi.length + ' dalam bab' : pkEsc(pkPetaPendek(namaBab, 40))) + '</span></div>';
+      var indukId = P.induk[d.id], induk = (indukId && indukId !== '_akar') ? pkLaci(indukId) : null;
+      var kotak = 'border:2px solid #000;border-radius:8px;padding:4px 6px;background:#fff;';
+      var tajuk = 'font-weight:bold;font-size:0.76rem;line-height:1.25;border-bottom:1px dashed #000;padding:2px 0 4px;margin-bottom:2px;';
+      var baris = 'font-size:0.7rem;line-height:1.25;padding:3px 0;border-bottom:1px dotted #999;';
+      h += '<div id="pkp-wadah" style="position:relative;"><table style="width:100%;border-collapse:collapse;table-layout:fixed;"><tr>';
+      // KIRI: induk
+      if (induk) {
+        var ii = pkIsi(induk), sambung = d.parentIsiFid;
+        h += '<td style="width:44%;vertical-align:top;padding:0 18px 0 0;"><div id="pkp-induk" style="' + kotak + '"><div style="' + tajuk + '">' + pkEsc(pkPetaPendek(induk.title || 'Fakta', 60)) + '</div>';
+        for (k = 0; k < ii.length; k++) {
+          x = ii[k].it;
+          var pautan = sambung != null && x.fid != null && String(x.fid) === String(sambung);
+          h += '<div' + (pautan ? ' id="pkp-pautan"' : '') + ' style="' + baris + (pautan ? 'font-weight:bold;border:2px solid #000;border-radius:4px;padding:3px 4px;margin:1px -3px;' : '') + '">' +
+            (k + 1) + '. ' + pkEsc(pkPetaPendek(pkPetaLabel(x.ayat), 34)) + '</div>';
+        }
+        h += '</div></td>';
+      }
+      // KANAN: fakta semasa (kepala). Isi semasa: ditutup hitam + tanda KINI di tepi (jawapan tak terdedah).
+      var siap = {}, hf = d.hafal || {};
+      for (i = 0; i < (hf.isiSiap || []).length; i++) siap[String(hf.isiSiap[i])] = 1;
+      h += '<td id="pkp-kanan" style="vertical-align:top;"><div id="pkp-kepala" style="' + kotak + 'border-width:3px;"><div style="' + tajuk + 'font-size:0.82rem;">' + pkEsc(d.title || 'Fakta') + '</div>';
       for (k = 0; k < isi.length; k++) {
-        var it = isi[k].it, kini = k === c.itemIndex;
-        if (it.fid != null) fidAda[String(it.fid)] = 1;
-        if (kini) h += '<div style="background:#000;color:#fff;font-weight:bold;font-size:0.8rem;padding:4px 6px;border-radius:5px;margin:3px 0;">' + (k + 1) + '. SEDANG DIHAFAL</div>';
-        else h += '<div style="font-size:0.8rem;line-height:1.3;padding:3px 0;border-bottom:1px dotted #999;">' + (k + 1) + '. ' + pkEsc(pkPetaLabel(it.ayat)) +
-          (it.fid != null && siap[String(it.fid)] ? ' <span style="font-size:0.68rem;font-weight:bold;">(siap)</span>' : '') + '</div>';
-        // Cabang yang disambung pada isi ini
-        for (j = 0; j < anak.length; j++) {
-          var ch = anak[j];
-          if (ch.parentIsiFid == null || it.fid == null || String(ch.parentIsiFid) !== String(it.fid)) continue;
-          h += pkPetaCabang(ch, P, kini);
+        x = isi[k].it;
+        if (k === c.itemIndex) {
+          h += '<div style="display:table;width:100%;padding:3px 0;"><span style="display:table-cell;vertical-align:middle;font-size:0.7rem;font-weight:bold;width:18px;">' + (k + 1) + '.</span>' +
+            '<span style="display:table-cell;vertical-align:middle;"><span style="display:block;background:#000;height:14px;border-radius:3px;"></span></span>' +
+            '<span style="display:table-cell;vertical-align:middle;width:40px;text-align:right;"><span style="display:inline-block;border:2px solid #000;border-radius:5px;font-size:0.6rem;font-weight:bold;padding:1px 4px;">KINI</span></span></div>';
+        } else {
+          h += '<div style="' + baris + '">' + (k + 1) + '. ' + pkEsc(pkPetaLabel(x.ayat)) +
+            (x.fid != null && siap[String(x.fid)] ? ' <span style="font-size:0.62rem;font-weight:bold;">(siap)</span>' : '') + '</div>';
         }
       }
-      // Cabang yang disambung pada fakta (bukan pada isi tertentu)
-      var lain = [];
-      for (j = 0; j < anak.length; j++) if (anak[j].parentIsiFid == null || !fidAda[String(anak[j].parentIsiFid)]) lain.push(anak[j]);
-      if (lain.length) {
-        h += '<div style="font-size:0.7rem;font-weight:bold;margin:6px 0 0;">CABANG FAKTA INI</div>';
-        for (j = 0; j < lain.length; j++) h += pkPetaCabang(lain[j], P, false);
-      }
-      h += '</div>';
+      h += '</div></td></tr></table><div id="pkp-garis" style="position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible;"></div></div>';
       el.innerHTML = h;
       el.style.display = 'block';
+      if (induk) pkPetaGaris();
     }
-    // Satu cabang: tajuk + hingga 3 isi. Cabang isi yang sedang dihafal: tajuk disorok (selalunya sama dengan jawapan isi itu).
-    function pkPetaCabang(ch, P, sorokTajuk) {
-      var ci = pkIsi(ch), cucu = (P.anak[ch.id] || []).length, h, i;
-      h = '<div style="margin:3px 0 4px 14px;border-left:2px solid #000;padding:2px 0 2px 8px;">';
-      h += '<div style="font-size:0.76rem;font-weight:bold;line-height:1.3;">' + (sorokTajuk ? 'Cabang isi ini' : pkEsc(pkPetaPendek(ch.title || 'Fakta', 50))) + '</div>';
-      for (i = 0; i < ci.length && i < 3; i++) h += '<div style="font-size:0.72rem;line-height:1.3;color:#333;">' + (i + 1) + '. ' + pkEsc(pkPetaPendek(pkPetaLabel(ci[i].it.ayat), 60)) + '</div>';
-      if (ci.length > 3) h += '<div style="font-size:0.68rem;color:#555;">+' + (ci.length - 3) + ' isi lagi</div>';
-      if (cucu) h += '<div style="font-size:0.68rem;color:#555;">+' + cucu + ' cabang di bawahnya</div>';
-      return h + '</div>';
+    // Garis lengkung dari isi induk (kanan kotak kiri) ke kepala fakta semasa (kiri kotak kanan). Kepala diturunkan setentang isi itu,
+    // tetapi tidak melebihi bawah kotak induk (jimat ruang skrin Kindle).
+    function pkPetaGaris() {
+      var w = document.getElementById('pkp-wadah'), a = document.getElementById('pkp-pautan'), kk = document.getElementById('pkp-kepala'),
+        kn = document.getElementById('pkp-kanan'), g = document.getElementById('pkp-garis'), ki = document.getElementById('pkp-induk');
+      if (!w || !a || !kk || !kn || !g || !ki) return;
+      var rw = w.getBoundingClientRect(), ra = a.getBoundingClientRect();
+      var turun = Math.max(0, Math.min(Math.round(ra.top + ra.height / 2 - rw.top - 14), ki.offsetHeight - kk.offsetHeight));
+      kn.style.paddingTop = turun + 'px';
+      var rk = kk.getBoundingClientRect();
+      var x1 = Math.round(ra.right - rw.left), y1 = Math.round(ra.top + ra.height / 2 - rw.top);
+      var x2 = Math.round(rk.left - rw.left), y2 = Math.round(rk.top - rw.top + 14), dx = Math.max(6, Math.round((x2 - x1) / 2));
+      g.innerHTML = '<svg width="' + Math.max(x2 + 2, 2) + '" height="' + (Math.max(y1, y2) + 10) + '" style="position:absolute;left:0;top:0;overflow:visible;">' +
+        '<path d="M' + x1 + ' ' + y1 + ' C' + (x1 + dx) + ' ' + y1 + ' ' + (x2 - dx) + ' ' + y2 + ' ' + x2 + ' ' + y2 + '" fill="none" stroke="#000" stroke-width="2"/></svg>';
     }
     function pkMaju() {
       isFlipped = false; showTips = false;
