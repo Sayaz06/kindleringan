@@ -5106,6 +5106,96 @@
       if (c && c.pkNama && mode === 'fakta' && !c.isGambar && !c.pkJenis && (c.fasa === 1 || c.fasa === 2)) pkLabelFakta(c);
       return r;
     };
+    // ── 1 Jan: PETA KECIL (sebahagian peta minda app phone) di bawah butang, semasa hafal isi fakta bab peta ──
+    // Tunjuk: kedudukan fakta dalam bab, jalan dari bab ke fakta ini, kotak fakta (isi yang sedang dihafal diserlah dan teksnya
+    // disorok supaya jawapan tak terdedah) dan cabang di bawah setiap isi. Dilukis semula HANYA bila isi bertukar (elak kelip e-ink).
+    var PKPETA = { kunci: '' };
+    var _pkPetaRenderAsal = renderCard;
+    renderCard = function() {
+      var r = _pkPetaRenderAsal.apply(this, arguments);
+      try { pkPetaLukis(); } catch (e) {}
+      return r;
+    };
+    function pkPetaLabel(ayat) {
+      var p = pkPecah(ayat);
+      return p.bi ? (p.bi + (p.bm ? ' (' + p.bm + ')' : '')) : p.bm;
+    }
+    function pkPetaPendek(t, n) { t = String(t || ''); return t.length > n ? t.slice(0, n - 3) + '...' : t; }
+    function pkPetaLukis() {
+      var c = (cards && cardIndex < cards.length) ? cards[cardIndex] : null, el = document.getElementById('pk-peta'), pe;
+      var layak = !!(c && mode === 'fakta' && c.pkNama && !c.pkJenis && c.drawerId && c.itemIndex != null);
+      if (!layak) {
+        if (el && el.style.display !== 'none') el.style.display = 'none';
+        PKPETA.kunci = '';
+        return;
+      }
+      if (!el) {
+        pe = document.getElementById('play-err');
+        if (!pe || !pe.parentNode) return;
+        el = document.createElement('div');
+        el.id = 'pk-peta';
+        el.style.cssText = 'margin:10px 0 4px;border-top:2px dashed #000;padding-top:8px;';
+        pe.parentNode.insertBefore(el, pe);
+      }
+      var kunci = c.drawerId + '|' + c.itemIndex;
+      if (PKPETA.kunci === kunci && el.style.display !== 'none') return; // isi sama → jangan sentuh DOM
+      PKPETA.kunci = kunci;
+      var d = pkLaci(c.drawerId);
+      if (!d) { el.style.display = 'none'; return; }
+      var P = pkPokok(d.topicId), isi = pkIsi(d), anak = P.anak[d.id] || [], h = '', i, j, k, x;
+      var siap = {}, hf = d.hafal || {};
+      for (i = 0; i < (hf.isiSiap || []).length; i++) siap[String(hf.isiSiap[i])] = 1;
+      // Kedudukan fakta dalam bab
+      var ke = 0;
+      for (i = 0; i < P.berisi.length; i++) if (P.berisi[i].id === d.id) { ke = i + 1; break; }
+      var namaBab = (activeTopic && activeTopic.id === d.topicId ? activeTopic.name : PK.namaBab[d.topicId]) || '';
+      h += '<div style="margin-bottom:4px;"><span style="background:#000;color:#fff;font-weight:bold;font-size:0.72rem;letter-spacing:0.1em;padding:1px 8px;border-radius:8px;">PETA</span>' +
+        '<span style="font-size:0.72rem;margin-left:6px;">' + (ke ? 'Fakta ke-' + ke + ' daripada ' + P.berisi.length + ' dalam bab' : 'Bab ' + pkEsc(namaBab)) + '</span></div>';
+      // Jalan: bab › induk › ... › fakta ini
+      var jalan = [], id = P.induk[d.id], jaga = 0;
+      while (id && id !== '_akar' && jaga < 12) { x = pkLaci(id); if (!x) break; jalan.unshift(pkPetaPendek(x.title || 'Fakta', 38)); id = P.induk[id]; jaga++; }
+      if (namaBab) jalan.unshift(pkPetaPendek(namaBab, 38));
+      h += '<div style="font-size:0.72rem;line-height:1.35;color:#333;margin:0 0 6px;">';
+      for (i = 0; i < jalan.length; i++) h += pkEsc(jalan[i]) + ' &rsaquo; ';
+      h += '<b style="color:#000;">' + pkEsc(pkPetaPendek(d.title || 'Fakta', 60)) + '</b></div>';
+      // Kotak fakta ini
+      h += '<div style="border:3px solid #000;border-radius:10px;padding:6px 8px;">';
+      h += '<div style="font-weight:bold;font-size:0.9rem;line-height:1.3;border-bottom:1px dashed #000;padding-bottom:4px;margin-bottom:2px;">' + pkEsc(d.title || 'Fakta') + '</div>';
+      var fidAda = {};
+      for (k = 0; k < isi.length; k++) {
+        var it = isi[k].it, kini = k === c.itemIndex;
+        if (it.fid != null) fidAda[String(it.fid)] = 1;
+        if (kini) h += '<div style="background:#000;color:#fff;font-weight:bold;font-size:0.8rem;padding:4px 6px;border-radius:5px;margin:3px 0;">' + (k + 1) + '. SEDANG DIHAFAL</div>';
+        else h += '<div style="font-size:0.8rem;line-height:1.3;padding:3px 0;border-bottom:1px dotted #999;">' + (k + 1) + '. ' + pkEsc(pkPetaLabel(it.ayat)) +
+          (it.fid != null && siap[String(it.fid)] ? ' <span style="font-size:0.68rem;font-weight:bold;">(siap)</span>' : '') + '</div>';
+        // Cabang yang disambung pada isi ini
+        for (j = 0; j < anak.length; j++) {
+          var ch = anak[j];
+          if (ch.parentIsiFid == null || it.fid == null || String(ch.parentIsiFid) !== String(it.fid)) continue;
+          h += pkPetaCabang(ch, P, kini);
+        }
+      }
+      // Cabang yang disambung pada fakta (bukan pada isi tertentu)
+      var lain = [];
+      for (j = 0; j < anak.length; j++) if (anak[j].parentIsiFid == null || !fidAda[String(anak[j].parentIsiFid)]) lain.push(anak[j]);
+      if (lain.length) {
+        h += '<div style="font-size:0.7rem;font-weight:bold;margin:6px 0 0;">CABANG FAKTA INI</div>';
+        for (j = 0; j < lain.length; j++) h += pkPetaCabang(lain[j], P, false);
+      }
+      h += '</div>';
+      el.innerHTML = h;
+      el.style.display = 'block';
+    }
+    // Satu cabang: tajuk + hingga 3 isi. Cabang isi yang sedang dihafal: tajuk disorok (selalunya sama dengan jawapan isi itu).
+    function pkPetaCabang(ch, P, sorokTajuk) {
+      var ci = pkIsi(ch), cucu = (P.anak[ch.id] || []).length, h, i;
+      h = '<div style="margin:3px 0 4px 14px;border-left:2px solid #000;padding:2px 0 2px 8px;">';
+      h += '<div style="font-size:0.76rem;font-weight:bold;line-height:1.3;">' + (sorokTajuk ? 'Cabang isi ini' : pkEsc(pkPetaPendek(ch.title || 'Fakta', 50))) + '</div>';
+      for (i = 0; i < ci.length && i < 3; i++) h += '<div style="font-size:0.72rem;line-height:1.3;color:#333;">' + (i + 1) + '. ' + pkEsc(pkPetaPendek(pkPetaLabel(ci[i].it.ayat), 60)) + '</div>';
+      if (ci.length > 3) h += '<div style="font-size:0.68rem;color:#555;">+' + (ci.length - 3) + ' isi lagi</div>';
+      if (cucu) h += '<div style="font-size:0.68rem;color:#555;">+' + cucu + ' cabang di bawahnya</div>';
+      return h + '</div>';
+    }
     function pkMaju() {
       isFlipped = false; showTips = false;
       cardIndex++;
