@@ -927,32 +927,7 @@
     var cards = [];
     var cardIndex = 0;
     // Ulang F1/F2 Laci Fakta pokok: boleh pilih 3, 4 atau 5 kali (butang di atas skrin main). Lalai 5.
-    // 1 Jan: tetapan disimpan dalam Firebase (kindle_settings/ulang { pk }) supaya sama di semua peranti dan tak hilang bila download semula.
-    var pkUlang = 5;
-    function pkUlangPapar() { var b = document.getElementById('btn-pk-ulang'); if (b) b.textContent = 'Ulang ' + pkUlang + 'x'; }
-    function pkUlangRef() { return db.collection('users').doc(currentUser.uid).collection('kindle_settings').doc('ulang'); }
-    function simpanPkUlang() {
-      if (!currentUser) return Promise.resolve();
-      return pkUlangRef().set({ pk: pkUlang, updatedAt: Date.now() }, { merge: true })['catch'](function() {});
-    }
-    function loadPkUlang() {
-      if (!currentUser) return;
-      pkUlangRef().get().then(function(snap) {
-        var v = snap.exists ? parseInt(snap.data().pk, 10) : NaN, lama = NaN;
-        if (v === 3 || v === 4 || v === 5) {
-          pkUlang = v;
-          try { localStorage.removeItem('kr_pk_ulang'); } catch (e) {}
-        } else {
-          // Tetapan lama dalam peranti (sebelum Firebase): pindah sekali ke Firebase, kemudian buang dari peranti
-          try { lama = parseInt(localStorage.getItem('kr_pk_ulang'), 10); } catch (e2) {}
-          if (lama === 3 || lama === 4 || lama === 5) {
-            pkUlang = lama;
-            simpanPkUlang().then(function() { try { localStorage.removeItem('kr_pk_ulang'); } catch (e3) {} });
-          }
-        }
-        pkUlangPapar();
-      })['catch'](function() {});
-    }
+    var pkUlang = (function () { try { var v = parseInt(localStorage.getItem('kr_pk_ulang'), 10); return (v === 3 || v === 4 || v === 5) ? v : 5; } catch (e) { return 5; } })();
     var isFlipped = false;
     var showTips = false;
     var isBusy = false;
@@ -5537,7 +5512,7 @@
       if (!bpu) return;
       bpu.onclick = function () {
         pkUlang = pkUlang >= 5 ? 3 : pkUlang + 1;
-        simpanPkUlang(); // 1 Jan: Firebase (sama di semua peranti)
+        try { localStorage.setItem('kr_pk_ulang', String(pkUlang)); } catch (e) {}
         bpu.textContent = 'Ulang ' + pkUlang + 'x';
         // Fakta semasa tidak berubah. Fakta seterusnya (selepas siap) guna kiraan baru.
       };
@@ -6755,7 +6730,6 @@
       if (user) {
         setText('menu-user', 'Linked · Login OK');
         loadJQStatus();
-        loadPkUlang(); // 1 Jan: Ulang 3x / 4x / 5x dari Firebase
         teMuat();
         subscribeJoggingMotivasi();
 
@@ -15747,7 +15721,8 @@
         ]).catch(function(er) { alert('Gagal simpan listening: ' + ((er && er.message) || er)); });
       }
     };
-    el('btn-coach-terus').onclick = function() { bukaMini(); };
+    // 1 Jan: Pergi ke game = tab DRAWER dahulu (dulu ARCADE). Arahan COACH yang suruh ke tempat lain (contoh ARKED) kekal ke tempat itu.
+    el('btn-coach-terus').onclick = function() { bukaLc(); };
     el('btn-coach-kira').onclick = function() { kpSegarPenuh(); bukaCoach(true); }; // 28 Dis: kira semula = SEGAR kertas pantau
     // ── KUNCI HEALTH FIRST pada butang LACI di menu ──
     // Belum isi laporan pagi → ke page COACH dulu. Markah diabaikan > had → DIKUNCI (ke page COACH).
