@@ -85,6 +85,11 @@
     }
     .btn-row .btn-sm.on { background: #000; color: #fff; }
     .btn-row .btn-sm:active { background: #000; color: #fff; }
+    /* 1 Jan: butang Ulang 3x / 4x / 5x — rata putih bergaris hitam (bukan butang kelabu asal pelayar), tiada kelip gelap
+       bila jari tekan kad di bawahnya atau skrin dilukis semula */
+    #btn-pk-ulang { background: #fff; color: #000; border: 2px solid #000; border-radius: 6px; font-family: inherit; font-weight: bold;
+      -webkit-appearance: none; appearance: none; -webkit-tap-highlight-color: rgba(0,0,0,0); }
+    #btn-pk-ulang:active, #btn-pk-ulang:focus { background: #fff; color: #000; outline: none; }
     /* Butang togol di menu (JQ / Taip / Monitor / Recap) — semua sama saiz & gaya */
     #btn-jq,#btn-taip,#btn-monitor,#btn-recap,#btn-recap-mula {
       display: block; width: 100%; padding: 9px 8px; margin: 4px 0 0;
@@ -5084,13 +5089,17 @@
       var c = (cards && cardIndex < cards.length) ? cards[cardIndex] : null, r;
       var bl = document.getElementById('btn-pk-lupa'), bt = document.getElementById('btn-tips');
       if (bl) bl.style.display = 'none';
-      var _pkub = document.getElementById('pk-ulang-bar');
+      // 1 Jan: tulis ke butang HANYA bila berubah. Tulis teks yang sama setiap kad pun buat skrin e-ink lukis semula butang (berkelip).
+      var _pkub = document.getElementById('pk-ulang-bar'), _pkv;
       if (_pkub) {
-        _pkub.style.display = (mode === 'fakta') ? 'block' : 'none';
+        _pkv = (mode === 'fakta') ? 'block' : 'none';
+        if (_pkub.style.display !== _pkv) _pkub.style.display = _pkv;
         var _pkbtn = document.getElementById('btn-pk-ulang');
-        if (_pkbtn) _pkbtn.textContent = 'Ulang ' + pkUlang + 'x';
+        _pkv = 'Ulang ' + pkUlang + 'x';
+        if (_pkbtn && _pkbtn.textContent !== _pkv) _pkbtn.textContent = _pkv;
       }
-      if (bt) bt.textContent = (c && c.pkNama && mode === 'fakta') ? 'Keyword' : 'Tips';
+      _pkv = (c && c.pkNama && mode === 'fakta') ? 'Keyword' : 'Tips';
+      if (bt && bt.textContent !== _pkv) bt.textContent = _pkv;
       if (c && c.pkJenis && mode === 'fakta') { pkLukisKhas(c); return; }
       r = _pkRenderAsal.apply(this, arguments);
       c = (cards && cardIndex < cards.length) ? cards[cardIndex] : null;
