@@ -604,11 +604,38 @@
   </div>
 
   <!-- PANDUAN LACI FAKTA (bab peta dari app phone): 1. sambung bab belum siap, 2. SR bab yang sudah sampai masa -->
+  <!-- 1 Jan: reka semula — jalur status (sedang dihafal / dalam SR / sampai masa), kotak besar LANGKAH 1 dan 2 dengan butang PERGI
+       (buka senarai bab), kemudian "atau" TERUSKAN TOPIK AKTIF DARI APP PHONE -->
+  <style>
+    .pk-jalur { display: table; width: 100%; border-collapse: separate; border-spacing: 4px 0; margin: 4px 0 8px; }
+    .pk-jalur > div { display: table-cell; width: 33%; border: 2px solid #000; border-radius: 8px; text-align: center; padding: 6px 2px; vertical-align: middle; }
+    .pk-jalur b { display: block; font-size: 1.7rem; line-height: 1.1; }
+    .pk-jalur span { display: block; font-size: 0.66rem; font-weight: bold; letter-spacing: 0.05em; }
+    .pk-jalur > div.pk-hitam { background: #000; color: #fff; }
+    .pk-langkah { border: 3px solid #000; border-radius: 12px; padding: 10px 10px 8px; margin: 10px 0; }
+    .pk-pil { display: inline-block; background: #000; color: #fff; font-weight: bold; font-size: 0.78rem; letter-spacing: 0.1em; padding: 2px 10px; border-radius: 10px; }
+    .pk-tajuk { font-size: 1.2rem; font-weight: bold; line-height: 1.3; margin: 6px 0 4px; }
+    .pk-status { font-size: 0.92rem; line-height: 1.4; margin: 0 0 6px; }
+    .pk-status b { font-size: 1.15rem; }
+    .pk-senarai { display: none; border-top: 2px dashed #000; margin-top: 8px; padding-top: 4px; }
+    .pk-bab { border: 2px solid #000; border-radius: 6px; padding: 8px; margin: 6px 0; }
+    .pk-atau { display: table; width: 100%; margin: 16px 0 6px; }
+    .pk-atau > span { display: table-cell; vertical-align: middle; }
+    .pk-atau > span.pk-garis { border-top: 2px solid #000; }
+    .pk-atau > span.pk-kata { width: 64px; text-align: center; font-weight: bold; font-size: 0.85rem; letter-spacing: 0.15em; }
+    .pk-aktif-tajuk { font-size: 0.82rem; font-weight: bold; letter-spacing: 0.08em; text-align: center; margin: 4px 0 2px; }
+    .pk-aktif-nama { font-size: 1.1rem; font-weight: bold; text-align: center; line-height: 1.3; margin: 2px 0 4px; }
+  </style>
   <div id="screen-play-pokok" class="screen">
     <div class="status-bar">PANDUAN LACI FAKTA</div>
     <div id="pk-isi"></div>
-    <button id="btn-pk-terus" class="btn" style="display:none;margin-top:10px;"></button>
-    <button id="btn-pk-menu" class="btn" style="margin-top:6px;">Balik ke Menu</button>
+    <div id="pk-atau" style="display:none;">
+      <div class="pk-atau"><span class="pk-garis"></span><span class="pk-kata">ATAU</span><span class="pk-garis"></span></div>
+      <div class="pk-aktif-tajuk">TERUSKAN TOPIK AKTIF DARI APP PHONE</div>
+      <div class="pk-aktif-nama" id="pk-aktif-nama"></div>
+    </div>
+    <button id="btn-pk-terus" class="btn" style="display:none;margin-top:6px;"></button>
+    <button id="btn-pk-menu" class="btn" style="margin-top:10px;">Balik ke Menu</button>
     <div id="pk-err" class="msg error"></div>
   </div>
   
@@ -5239,55 +5266,88 @@
       bahasaSumber = 'bahasa'; // supaya topik aktif Laci Fakta dibaca semula (bukan laci Writing)
       loadCollections(function() {
         db.collection('users').doc(currentUser.uid).collection(pkKol('fakta_bab_sr')).get().then(function(snap) {
-          var semua = [], now = Date.now(), belum = [], tiba = [], akan = null, aktif = activeTopic, lain = 0, i;
+          var semua = [], now = Date.now(), belum = [], tiba = [], akan = null, aktif = activeTopic, lain = 0, dalamSR = 0, i;
           snap.forEach(function(doc) { var x = doc.data() || {}; x.id = doc.id; semua.push(x); PK.namaBab[x.id] = x.nama || PK.namaBab[x.id] || ''; });
           for (i = 0; i < semua.length; i++) {
             var x = semua[i];
             if (!x.berisi) continue;
             if (!x.lengkap) { if (x.mula || (aktif && aktif.id === x.id)) belum.push(x); continue; }
+            dalamSR++; // bab siap dihafal = sudah masuk SR bab
             if (x.nextDueAt && x.nextDueAt <= now) tiba.push(x);
             else if (x.nextDueAt && (!akan || x.nextDueAt < akan.nextDueAt)) akan = x;
           }
           tiba.sort(function(a, b) { return a.nextDueAt - b.nextDueAt; });
           for (i = 0; i < belum.length; i++) if (!aktif || belum[i].id !== aktif.id) lain++;
           if (!sentiasa && !tiba.length && !lain) { startFakta(); return; }
-          pkLukisPanduan(belum, tiba, akan, aktif);
+          pkLukisPanduan(belum, tiba, akan, aktif, dalamSR);
           showScreen('screen-play-pokok');
           try { window.scrollTo(0, 0); } catch (e) {}
         }).catch(function() { if (!sentiasa) startFakta(); else showScreen('screen-menu'); });
       });
     }
-    function pkLukisPanduan(belum, tiba, akan, aktif) {
-      var h = '', i, kotak = 'border:2px solid #000;border-radius:6px;padding:8px;margin:6px 0;';
+    function pkLukisPanduan(belum, tiba, akan, aktif, dalamSR) {
+      var h = '', i;
       var sb = document.querySelector('#screen-play-pokok .status-bar'); // 22 Dis: Laci Reasoning guna page panduan yang sama
       if (sb) sb.textContent = faktaJenis === 'reasoning' ? 'PANDUAN LACI REASONING' : 'PANDUAN LACI FAKTA';
-      h += '<div style="font-size:0.78rem;margin:6px 0 8px;">Ini peringatan sahaja. Awak boleh pilih bab mana-mana.</div>';
-      h += '<div class="sf-label">LANGKAH 1: SAMBUNG BAB YANG BELUM SIAP</div>';
-      if (!belum.length) h += '<div style="font-size:0.82rem;margin-bottom:6px;">Tiada bab yang sedang dihafal.</div>';
-      for (i = 0; i < belum.length; i++) {
-        h += '<div style="' + kotak + '"><div style="font-weight:bold;">' + pkEsc(belum[i].nama || '(tiada nama)') + (aktif && aktif.id === belum[i].id ? ' (bab aktif)' : '') + '</div>' +
-          '<div style="font-size:0.8rem;">' + (belum[i].hijau || 0) + ' daripada ' + belum[i].berisi + pkKata(' fakta siap dihafal.') + '</div>' +
-          '<button type="button" class="btn" data-pk-sambung="' + pkEsc(belum[i].id) + '">SAMBUNG HAFAL</button></div>';
+      h += '<div style="font-size:0.78rem;margin:6px 0 6px;">Ini peringatan sahaja. Awak boleh pilih bab mana-mana.</div>';
+      // Jalur status: berapa bab sedang dihafal, berapa sudah masuk SR, berapa sampai masa SR hari ini
+      h += '<div class="pk-jalur">' +
+        '<div' + (belum.length ? ' class="pk-hitam"' : '') + '><b>' + belum.length + '</b><span>SEDANG DIHAFAL</span></div>' +
+        '<div><b>' + (dalamSR || 0) + '</b><span>DALAM SR</span></div>' +
+        '<div' + (tiba.length ? ' class="pk-hitam"' : '') + '><b>' + tiba.length + '</b><span>SAMPAI MASA SR</span></div></div>';
+      // LANGKAH 1
+      h += '<div class="pk-langkah"><span class="pk-pil">LANGKAH 1</span><div class="pk-tajuk">SAMBUNG BAB YANG BELUM SIAP</div>';
+      h += '<div class="pk-status">' + (belum.length ? '<b>' + belum.length + '</b> bab sedang dihafal, belum siap.' : 'Tiada bab yang sedang dihafal.') + '</div>';
+      if (belum.length) {
+        h += '<button type="button" class="btn btn-primary" data-pk-pergi="1">PERGI</button><div class="pk-senarai" id="pk-senarai-1">';
+        for (i = 0; i < belum.length; i++) {
+          h += '<div class="pk-bab"><div style="font-weight:bold;">' + pkEsc(belum[i].nama || '(tiada nama)') + (aktif && aktif.id === belum[i].id ? ' (bab aktif)' : '') + '</div>' +
+            '<div style="font-size:0.8rem;">' + (belum[i].hijau || 0) + ' daripada ' + belum[i].berisi + pkKata(' fakta siap dihafal.') + '</div>' +
+            '<button type="button" class="btn" data-pk-sambung="' + pkEsc(belum[i].id) + '">SAMBUNG HAFAL</button></div>';
+        }
+        h += '</div>';
       }
-      h += '<div class="sf-label">LANGKAH 2: ULANG KAJI BAB YANG SUDAH SAMPAI MASA SR</div>';
-      if (!tiba.length) h += '<div style="font-size:0.82rem;margin-bottom:6px;">Belum ada bab yang sampai masa SR.' + (akan ? ' SR seterusnya ialah bab ' + pkEsc(akan.nama || '') + ' pada ' + pkTarikh(akan.nextDueAt) + '.' : '') + '</div>';
-      for (i = 0; i < tiba.length; i++) {
-        h += '<div style="' + kotak + '"><div style="font-weight:bold;">' + pkEsc(tiba[i].nama || '(tiada nama)') + '</div>' +
-          '<div style="font-size:0.8rem;">SR bab kali ke-' + ((tiba[i].fasaSemasa || 0) + 1) + ' sudah sampai masa.</div>' +
-          '<button type="button" class="btn btn-primary" data-pk-sr="' + pkEsc(tiba[i].id) + '">MULA SR BAB</button></div>';
+      h += '</div>';
+      // LANGKAH 2
+      h += '<div class="pk-langkah"><span class="pk-pil">LANGKAH 2</span><div class="pk-tajuk">ULANG KAJI BAB YANG SUDAH SAMPAI MASA SR</div>';
+      h += '<div class="pk-status">' + (tiba.length ? '<b>' + tiba.length + '</b> bab sudah sampai masa SR.' : 'Belum ada bab yang sampai masa SR.' +
+        (akan ? ' SR seterusnya ialah bab ' + pkEsc(akan.nama || '') + ' pada ' + pkTarikh(akan.nextDueAt) + '.' : '')) +
+        '<br>Jumlah bab dalam SR: <b>' + (dalamSR || 0) + '</b></div>';
+      if (tiba.length) {
+        h += '<button type="button" class="btn btn-primary" data-pk-pergi="2">PERGI</button><div class="pk-senarai" id="pk-senarai-2">';
+        for (i = 0; i < tiba.length; i++) {
+          h += '<div class="pk-bab"><div style="font-weight:bold;">' + pkEsc(tiba[i].nama || '(tiada nama)') + '</div>' +
+            '<div style="font-size:0.8rem;">SR bab kali ke-' + ((tiba[i].fasaSemasa || 0) + 1) + ' sudah sampai masa.</div>' +
+            '<button type="button" class="btn btn-primary" data-pk-sr="' + pkEsc(tiba[i].id) + '">MULA SR BAB</button></div>';
+        }
+        h += '</div>';
       }
+      h += '</div>';
       document.getElementById('pk-isi').innerHTML = h;
-      var bt = document.getElementById('btn-pk-terus');
+      // ATAU: teruskan topik aktif dari app phone
+      var bt = document.getElementById('btn-pk-terus'), ba = document.getElementById('pk-atau');
+      if (ba) ba.style.display = aktif ? 'block' : 'none';
+      setText('pk-aktif-nama', aktif ? (aktif.name || '') : '');
       if (bt) {
         bt.style.display = aktif ? '' : 'none';
-        bt.textContent = aktif ? ('TERUSKAN TOPIK AKTIF: ' + (aktif.name || '')) : '';
+        bt.className = 'btn';
+        bt.textContent = aktif ? 'TERUSKAN' : '';
       }
       setText('pk-err', '');
     }
     document.getElementById('pk-isi').onclick = function(e) {
-      var t = e.target, id;
-      while (t && t !== this && !(t.getAttribute && (t.getAttribute('data-pk-sambung') || t.getAttribute('data-pk-sr')))) t = t.parentNode;
+      var t = e.target, id, sn;
+      while (t && t !== this && !(t.getAttribute && (t.getAttribute('data-pk-sambung') || t.getAttribute('data-pk-sr') || t.getAttribute('data-pk-pergi')))) t = t.parentNode;
       if (!t || t === this) return;
+      if ((id = t.getAttribute('data-pk-pergi'))) { // 1 Jan: PERGI = buka senarai bab langkah itu (tekan lagi = tutup)
+        sn = document.getElementById('pk-senarai-' + id);
+        if (!sn) return;
+        var buka = sn.style.display !== 'block';
+        sn.style.display = buka ? 'block' : 'none';
+        t.className = buka ? 'btn' : 'btn btn-primary';
+        t.textContent = buka ? 'TUTUP' : 'PERGI';
+        return;
+      }
       if ((id = t.getAttribute('data-pk-sr'))) { pkMulaSR(id, PK.namaBab[id]); return; }
       id = t.getAttribute('data-pk-sambung');
       if (activeTopic && activeTopic.id === id) { startFakta(); return; }
